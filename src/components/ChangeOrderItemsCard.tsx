@@ -1,6 +1,5 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PlusIcon } from '../assets/icons';
 import { fontFamily, welcomeColors } from '../theme';
 import { ChangeOrderItem } from '../types/changeOrder';
 import { formatCurrency } from '../utils/formatCurrency';
@@ -27,8 +26,7 @@ export function ChangeOrderItemsCard({ items, onAddPress }: ChangeOrderItemsCard
             style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
             accessibilityRole="button"
           >
-            <PlusIcon size={12} color={welcomeColors.loginButton} />
-            <Text style={styles.addText}> </Text>
+            <Text style={styles.addText}>Add Change Order Line Item</Text>
           </Pressable>
         )}
       </View>
