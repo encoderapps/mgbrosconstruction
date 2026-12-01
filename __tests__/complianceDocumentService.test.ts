@@ -337,6 +337,17 @@ describe('uploadComplianceDocument', () => {
     ]);
   });
 
+  it("sends General Liability's additional insured, and never Workers' Comp's", async () => {
+    mockedSend.mockResolvedValue({ success: true });
+    const details = { insuranceCompanyName: 'ABC Insurance', policyNumber: 'GL-1', additionalInsured: true };
+
+    await uploadComplianceDocument({ ...UPLOAD, details });
+    await uploadComplianceDocument({ ...UPLOAD, type: 'workersComp', details });
+
+    expect(mockedSend.mock.calls[0][0].data).toMatchObject({ glAdditionalInsured: true });
+    expect(mockedSend.mock.calls[1][0].data).not.toHaveProperty('glAdditionalInsured');
+  });
+
   it("sends a W9's tax classification and Tax ID, and no details for an MSA", async () => {
     mockedSend.mockResolvedValue({ success: true });
 
@@ -352,8 +363,8 @@ describe('uploadComplianceDocument', () => {
       accountId: '001QL00002ffLe9YAE',
       recordTypeName: 'W9',
       signedDate: '2026-11-12',
-      taxClassification: 'LLC',
-      taxId: '15-5468978',
+      federalTaxClassification: 'LLC',
+      taxIdentificationNumber: '15-5468978',
       fileBase64: 'JVBERi0xLjQK',
     });
     expect(mockedSend.mock.calls[1][0].data).toEqual({

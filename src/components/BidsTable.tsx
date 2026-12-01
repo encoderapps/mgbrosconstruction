@@ -9,31 +9,25 @@ import { StatusPill } from './StatusPill';
 
 type BidsTableVariant = 'preview' | 'full';
 
-function getColumns(variant: BidsTableVariant, onBidPress: (bid: Bid) => void): DataTableColumn<Bid>[] {
+function getColumns(variant: BidsTableVariant, onBidPress?: (bid: Bid) => void): DataTableColumn<Bid>[] {
   return [
     {
       key: 'bidNumber',
       label: 'Bid #',
       // Room for "BID-00000001".
       width: 92,
-      isLink: true,
+      // Plain text (not a link) when bids can't be opened from this table.
+      isLink: !!onBidPress,
       getValue: (bid) => bid.bidNumber,
       onPress: onBidPress,
     },
-    {
-      key: 'projectName',
-      label: 'Project',
-      width: 120,
-      grow: true,
-      // Long names (often a full address) wrap onto more lines.
-      wrap: true,
-      // A bid may not be tied to a project yet.
-      getValue: (bid) => bid.projectName || EMPTY_VALUE,
-    },
+    // No Project column: Bid #, Total and Status only.
     {
       key: 'total',
       label: 'Total',
       width: 64,
+      // Takes up the room the table has to spare.
+      grow: true,
       getValue: (bid) => (bid.total === null ? EMPTY_VALUE : formatCurrency(bid.total)),
     },
     variant === 'full'
@@ -56,8 +50,8 @@ type BidsTableProps = {
   onRetry: () => void;
   /** preview = the Home card (plain status text); full = the Bids screen (status pills). */
   variant: BidsTableVariant;
-  /** Tapping a bid number opens the bid. */
-  onBidPress: (bid: Bid) => void;
+  /** Tapping a bid number opens the bid; left out, the bid numbers can't be tapped. */
+  onBidPress?: (bid: Bid) => void;
 };
 
 export function BidsTable({ bids, status, onRetry, variant, onBidPress }: BidsTableProps): React.JSX.Element {

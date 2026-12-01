@@ -19,6 +19,7 @@ import { isPdfFile } from '../utils/fileValidation';
 import { fileToBase64 } from '../utils/fileToBase64';
 import { TAX_CLASSIFICATION_OPTIONS } from '../constants/taxClassificationOptions';
 import { formatTaxIdInput, isValidTaxId } from '../utils/taxId';
+import { startOfToday, todayDateString } from '../utils/dateValidation';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'W9'>;
 
@@ -74,6 +75,10 @@ export function W9Screen({ navigation, route }: Props): React.JSX.Element {
     ]);
     if (missingField) {
       Alert.alert(missingField.title, missingField.message);
+      return;
+    }
+    if (w9SignedDate > todayDateString()) {
+      Alert.alert('Invalid W9 signed date', 'W9 signed date cannot be in the future.');
       return;
     }
     if (!isValidTaxId(taxIdentificationNumber)) {
@@ -132,6 +137,7 @@ export function W9Screen({ navigation, route }: Props): React.JSX.Element {
           placeholder="Enter W9 signed date"
           value={w9SignedDate}
           onChange={setW9SignedDate}
+          maximumDate={startOfToday()}
         />
 
         <View style={styles.uploadSection}>

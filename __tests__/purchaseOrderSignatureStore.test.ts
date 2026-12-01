@@ -36,6 +36,7 @@ const PO: PurchaseOrderDetail = {
   vendorSignature: null,
   signatureOnFile: null,
   signedPdfBase64: null,
+  signedChangeOrderFiles: [],
   opportunityId: null,
   changeOrders: [],
   invoices: [],

@@ -5,7 +5,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthCard } from '../components/AuthCard';
 import { AuthCardHeader } from '../components/AuthCardHeader';
-import { AuthHeader } from '../components/AuthHeader';
 import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
 import { LoginInput } from '../components/LoginInput';
 import { RegistrationProgress } from '../components/RegistrationProgress';
@@ -110,11 +109,10 @@ export function MasterSubcontractorAgreementScreen({ navigation, route }: Props)
       <View
         style={[
           styles.container,
-          keyboardHeight > 0 && { paddingBottom: 20 + Math.max(0, keyboardHeight - insets.bottom) },
+          keyboardHeight > 0 && { paddingBottom: 8 + Math.max(0, keyboardHeight - insets.bottom) },
         ]}
       >
-        <AuthHeader />
-
+        {/* No logo here: the agreement gets the whole screen. */}
         <RegistrationProgress totalSteps={TOTAL_STEPS} currentStep={6} />
 
         <AuthCard style={styles.card}>
@@ -230,13 +228,14 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 40,
-    paddingBottom: 20,
-    gap: 24,
+    paddingHorizontal: 8,
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 12,
   },
   card: {
     flex: 1,
+    padding: 10,
   },
   pdfWrapper: {
     flex: 1,

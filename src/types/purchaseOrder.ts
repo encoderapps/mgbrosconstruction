@@ -89,6 +89,18 @@ export interface PurchaseOrderLedgerEntry {
   vendorInvoiceNumber?: string;
   /** Invoices only: the project's name, when the API sends one (the ledger falls back to the PO's project). */
   projectName?: string;
+  /** Invoices only: what's still unpaid on it, when the API sends it (see invoiceBalanceDue otherwise). */
+  balanceDue?: number | null;
+}
+
+/** A signed change order the API has, as a PDF. */
+export interface SignedChangeOrderFile {
+  /** e.g. "Signed_CO_J-CO_0000029_Anderson_Builders_LLC.pdf", which names the change order. */
+  fileName: string;
+  /** YYYY-MM-DD; null when not sent. */
+  signedDate: string | null;
+  /** base64, without any data: prefix or line breaks. */
+  pdfBase64: string;
 }
 
 export interface PurchaseOrderDetail {
@@ -111,6 +123,8 @@ export interface PurchaseOrderDetail {
   signatureOnFile: SignatureOnFile | null;
   /** The signed PO from the API as a base64 PDF (signature and date filled in); null when it sends none. */
   signedPdfBase64: string | null;
+  /** The PO's signed change orders from the API (each a PDF); empty when it sends none. */
+  signedChangeOrderFiles: SignedChangeOrderFile[];
   /** null when they couldn't be loaded (the screen offers a retry). */
   changeOrders: PurchaseOrderLedgerEntry[] | null;
   /** null when they couldn't be loaded (the screen offers a retry). */

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -6,37 +6,68 @@ import { AuthCard } from '../components/AuthCard';
 import { DateInput } from '../components/DateInput';
 import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
+import { LoadStateMessage } from '../components/LoadStateMessage';
 import { LoginInput } from '../components/LoginInput';
-import { SelectInput } from '../components/SelectInput';
 import { ChevronRightIcon } from '../assets/icons';
-import { fontFamily, radius, welcomeColors } from '../theme';
+import { fontFamily, radius, toneColors, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
-import { DEFAULT_INVOICE_STATUS, INVOICE_STATUS_OPTIONS } from '../constants/invoiceStatusOptions';
+import { EMPTY_VALUE } from '../constants/display';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
-import { createPurchaseOrderInvoice } from '../services/purchaseOrderInvoiceService';
+import { usePurchaseOrderDetail } from '../hooks/usePurchaseOrderDetail';
+import { createPurchaseOrderInvoice, parseInvoiceAmount } from '../services/purchaseOrderInvoiceService';
+import { NEW_INVOICE_STATUS } from '../types/purchaseOrderInvoice';
 import { startOfToday } from '../utils/dateValidation';
+import { formatCurrency } from '../utils/formatCurrency';
+import { calculatePurchaseOrderTotals, invoiceAmountError } from '../utils/purchaseOrderLedger';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'AddPurchaseOrderInvoice'>;
 
 const VENDOR_INVOICE_NUMBER_MAX_LENGTH = 40;
+const AMOUNT_MAX_LENGTH = 15;
 
 /**
- * "Add Invoice" on a signed purchase order: the subcontractor's invoice number,
- * status and due date. Salesforce assigns the invoice number (INV-…) and dates
- * the invoice today.
+ * "Add Invoice" on a signed purchase order: amount, the subcontractor's invoice
+ * number and due date, with the invoice number (assigned by Salesforce), the
+ * project, the PO, the account and the status (always Created) shown read-only.
+ *
+ * The PO is loaded afresh, so the amount left to invoice (PO + approved change
+ * orders − every active invoice) is current. An amount over it, or not over 0,
+ * is flagged as it's typed and can't be saved.
  */
 export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): React.JSX.Element {
-  const { poId, poName, opportunityId } = route.params;
+  const { poId, poName } = route.params;
   const company = useSubcontractorSession().company;
+  const [amount, setAmount] = useState('');
   const [vendorInvoiceNumber, setVendorInvoiceNumber] = useState('');
-  const [status, setStatus] = useState<string>(DEFAULT_INVOICE_STATUS);
   const [dueDate, setDueDate] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  // Set as soon as Save is tapped, so a double tap can't send the invoice twice.
+  const isSubmittingRef = useRef(false);
   // Leaving mid-save would lose the result.
   useBlockBackWhile(isSaving);
 
+  const purchaseOrder = usePurchaseOrderDetail(poId);
+  const totals = purchaseOrder.data ? calculatePurchaseOrderTotals(purchaseOrder.data) : null;
+  const remainingAmount = totals?.remainingAmount ?? null;
+  const amountError =
+    remainingAmount === null ? null : invoiceAmountError(parseInvoiceAmount(amount), remainingAmount);
+  // Shown under the amount once something is typed (or straight away when there's nothing left to invoice).
+  const visibleAmountError = amount.trim() || (remainingAmount !== null && remainingAmount <= 0) ? amountError : null;
+  const canSave = remainingAmount !== null && !amountError && !isSaving;
+
   const handleSave = async (): Promise<void> => {
+    if (isSubmittingRef.current) {
+      return;
+    }
+    if (remainingAmount === null) {
+      Alert.alert('Unable to create invoice', 'The remaining amount on this purchase order is not known yet.');
+      return;
+    }
+    if (amountError) {
+      Alert.alert('Invalid amount', amountError);
+      return;
+    }
     if (!vendorInvoiceNumber.trim()) {
       Alert.alert('Missing vendor invoice number', 'Please enter your invoice number.');
       return;
@@ -51,15 +82,14 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
     }
 
     Keyboard.dismiss();
+    isSubmittingRef.current = true;
     setIsSaving(true);
     try {
-      const invoice = await createPurchaseOrderInvoice(company.accountId, {
-        poId,
-        opportunityId,
-        vendorInvoiceNumber,
-        status,
-        dueDate,
-      });
+      const invoice = await createPurchaseOrderInvoice(
+        company.accountId,
+        { poId, amount, vendorInvoiceNumber, dueDate },
+        remainingAmount,
+      );
       // The purchase order reloads when it's shown again, so the invoice appears in its table.
       navigation.goBack();
       Alert.alert(
@@ -69,7 +99,10 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
           : `The invoice has been added to ${poName}.`,
       );
     } catch (error) {
+      isSubmittingRef.current = false;
       setIsSaving(false);
+      // Another invoice may have been added meanwhile: re-load what's left to invoice.
+      purchaseOrder.refresh();
       Alert.alert('Unable to create invoice', error instanceof Error ? error.message : 'Please try again.');
     }
   };
@@ -95,11 +128,45 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
               Add Invoice
             </Text>
           </View>
-          {!!company?.name && <Text style={styles.companyName}>{company.name}</Text>}
-          <Text style={styles.poName}>{poName}</Text>
         </View>
 
+        {!totals && purchaseOrder.status === 'error' && (
+          <LoadStateMessage
+            state="error"
+            message="Unable to load the purchase order's invoiced amounts."
+            onRetry={purchaseOrder.reload}
+          />
+        )}
+        {!totals && purchaseOrder.status !== 'error' && <LoadStateMessage state="loading" />}
+        {totals && (
         <AuthCard>
+          <View style={styles.summary}>
+            <SummaryRow label="Total PO Amount (incl. approved change orders)" amount={totals.totalAmount} />
+            <SummaryRow label="Total Invoiced" amount={totals.totalInvoiced} />
+            <SummaryRow label="Remaining Amount" amount={totals.remainingAmount} emphasised />
+          </View>
+          {remainingAmount === null && (
+            <Text style={styles.errorText}>
+              The change orders or invoices could not be loaded, so the remaining amount is not known.
+            </Text>
+          )}
+
+          <ReadOnlyField label="Invoice Number" value="Auto-generated when saved" />
+          <LoginInput
+            label="Amount"
+            required
+            placeholder="Enter amount, e.g. 150.00"
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="decimal-pad"
+            maxLength={AMOUNT_MAX_LENGTH}
+            editable={!isSaving && remainingAmount !== null && remainingAmount > 0}
+          />
+          {visibleAmountError && (
+            <Text style={[styles.errorText, styles.amountError]} accessibilityRole="alert">
+              {visibleAmountError}
+            </Text>
+          )}
           <LoginInput
             label="Vendor Invoice Number"
             required
@@ -110,15 +177,6 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
             maxLength={VENDOR_INVOICE_NUMBER_MAX_LENGTH}
             editable={!isSaving}
           />
-          <SelectInput
-            label="Status"
-            required
-            placeholder="Select status"
-            value={status}
-            options={[...INVOICE_STATUS_OPTIONS]}
-            onSelect={setStatus}
-            disabled={isSaving}
-          />
           <DateInput
             label="Due Date"
             required
@@ -128,6 +186,11 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
             minimumDate={startOfToday()}
             disabled={isSaving}
           />
+          {/* Read-only: set by the PO and the account, and every new invoice starts as Created. */}
+          <ReadOnlyField label="Project" value={purchaseOrder.data?.project ?? ''} />
+          <ReadOnlyField label="Purchase Order" value={poName} />
+          <ReadOnlyField label="Account" value={company?.name ?? ''} />
+          <ReadOnlyField label="Status" value={NEW_INVOICE_STATUS} />
 
           {/* collapsable={false}: see LoginInput. */}
           <View style={styles.buttons} collapsable={false}>
@@ -142,17 +205,56 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
             </Pressable>
             <Pressable
               onPress={handleSave}
-              disabled={isSaving}
-              style={({ pressed }) => [styles.button, styles.saveButton, (pressed || isSaving) && styles.pressed]}
+              disabled={!canSave}
+              style={({ pressed }) => [
+                styles.button,
+                styles.saveButton,
+                (pressed || isSaving) && styles.pressed,
+                !canSave && !isSaving && styles.disabled,
+              ]}
               accessibilityRole="button"
-              accessibilityState={{ disabled: isSaving, busy: isSaving }}
+              accessibilityState={{ disabled: !canSave, busy: isSaving }}
             >
               <Text style={styles.saveText}>{isSaving ? 'Saving…' : 'Save Invoice'}</Text>
             </Pressable>
           </View>
         </AuthCard>
+        )}
       </KeyboardAwareScrollView>
     </SafeAreaView>
+  );
+}
+
+function SummaryRow({
+  label,
+  amount,
+  emphasised = false,
+}: {
+  label: string;
+  /** null when it can't be worked out (shown as a dash). */
+  amount: number | null;
+  emphasised?: boolean;
+}): React.JSX.Element {
+  return (
+    <View style={styles.summaryRow}>
+      <Text style={styles.summaryLabel}>{label}</Text>
+      <Text style={[styles.summaryAmount, emphasised && styles.summaryAmountEmphasised]}>
+        {amount === null ? EMPTY_VALUE : formatCurrency(amount, true)}
+      </Text>
+    </View>
+  );
+}
+
+function ReadOnlyField({ label, value }: { label: string; value: string }): React.JSX.Element {
+  return (
+    <View style={styles.readOnlyField}>
+      <Text style={styles.readOnlyLabel}>{label}</Text>
+      <View style={styles.readOnlyBox}>
+        <Text style={styles.readOnlyValue} numberOfLines={1}>
+          {value.trim() || EMPTY_VALUE}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -185,19 +287,32 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: welcomeColors.textPrimary,
   },
-  companyName: {
-    fontFamily: fontFamily.medium,
-    fontWeight: '500',
-    fontSize: 13,
-    color: welcomeColors.textPrimary,
-    marginTop: 6,
+  readOnlyField: {
+    marginBottom: 14,
   },
-  poName: {
+  // Same label and box as LoginInput, greyed out.
+  readOnlyLabel: {
+    fontFamily: fontFamily.semiBold,
+    fontWeight: '600',
+    fontSize: 11,
+    lineHeight: 16.5,
+    color: welcomeColors.textPrimary,
+    marginBottom: 6,
+  },
+  readOnlyBox: {
+    height: 44,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: welcomeColors.inputBorder,
+    backgroundColor: welcomeColors.background,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  readOnlyValue: {
     fontFamily: fontFamily.regular,
     fontWeight: '400',
     fontSize: 12,
     color: welcomeColors.textSecondary,
-    marginTop: 2,
   },
   buttons: {
     flexDirection: 'row',
@@ -232,5 +347,53 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  summary: {
+    borderWidth: 1,
+    borderColor: welcomeColors.cardBorder,
+    borderRadius: radius.md,
+    backgroundColor: welcomeColors.background,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 6,
+    marginBottom: 14,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  summaryLabel: {
+    flex: 1,
+    fontFamily: fontFamily.regular,
+    fontWeight: '400',
+    fontSize: 12,
+    color: welcomeColors.textSecondary,
+  },
+  summaryAmount: {
+    fontFamily: fontFamily.semiBold,
+    fontWeight: '600',
+    fontSize: 13,
+    color: welcomeColors.textPrimary,
+  },
+  summaryAmountEmphasised: {
+    fontFamily: fontFamily.bold,
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  errorText: {
+    fontFamily: fontFamily.regular,
+    fontWeight: '400',
+    fontSize: 12,
+    lineHeight: 17,
+    color: toneColors.danger.foreground,
+    marginBottom: 14,
+  },
+  // Straight under the amount box (LoginInput keeps a gap below itself).
+  amountError: {
+    marginTop: -8,
   },
 });

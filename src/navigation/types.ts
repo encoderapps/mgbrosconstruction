@@ -11,7 +11,11 @@ export interface SubcontractorIdentityData {
   lastName: string;
   phone: string;
   email: string;
-  homeAddress: string;
+  homeStreetAddress: string;
+  homeCity: string;
+  /** Two-letter US state code, e.g. "IL". */
+  homeState: string;
+  homeZipCode: string;
 }
 
 export interface SubcontractorCompanyData {
@@ -148,7 +152,8 @@ export type AuthStackParamList = {
   };
   PurchaseOrderSigning: { poId: string; poDate?: string };
   /** poName is only for the screen's subtitle; opportunityId is the PO's job (null when unknown). */
-  AddPurchaseOrderInvoice: { poId: string; poName: string; opportunityId: string | null };
+  /** poName (e.g. "Job-PO-#000151") is shown on the form. */
+  AddPurchaseOrderInvoice: { poId: string; poName: string };
   /** poName is only for the screen's subtitle; opportunityId is the PO's job (null when unknown). */
   AddChangeOrder: { poId: string; poName: string; opportunityId: string | null };
   /** The change order as listed on its PO, so the screen can show it without fetching the PO's change orders again. */
@@ -173,7 +178,10 @@ export type AuthStackParamList = {
   AddComplianceDocument: {
     documentType: ComplianceDocumentType;
     /** The details on file now, to start the form from (each may be null). */
-    current?: Pick<ComplianceDocumentFile, 'taxClassification' | 'taxId' | 'insuranceCompanyName' | 'policyNumber'>;
+    current?: Pick<
+      ComplianceDocumentFile,
+      'taxClassification' | 'taxId' | 'insuranceCompanyName' | 'policyNumber' | 'additionalInsured'
+    >;
   };
   /** Documents → + on the MSA: read and sign the agreement, uploaded as the new MSA. */
   SignMasterSubcontractAgreement: undefined;

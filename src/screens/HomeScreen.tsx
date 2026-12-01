@@ -30,11 +30,10 @@ import { useComplianceDocuments } from '../hooks/useComplianceDocuments';
 import { useLogout } from '../hooks/useLogout';
 import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn';
 import { fetchBids } from '../services/bidService';
-import { Bid } from '../types/bid';
 import { fetchInvoices } from '../services/invoiceService';
 import { fetchPurchaseOrders } from '../services/purchaseOrderService';
 import { fetchSubcontractorProjects } from '../services/subcontractorProjectService';
-import { describeDocumentsToUpload, getDocumentsToUpload } from '../utils/complianceDocument';
+import { describeDocumentsToUpload, getDocumentsToUpload, hasDocumentsToUpload } from '../utils/complianceDocument';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Home'>;
 
@@ -75,14 +74,15 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
   // Each section expands independently, so several can be open at once.
   const [expandedSections, setExpandedSections] = useState<ReadonlySet<ExpandableSection>>(new Set());
 
-  // While a W9, GL, Workers' Comp or MSA is past its expiration date or not on file at all, everything but
+  // While a W9, GL, Workers' Comp or MSA is past its expiration date, not on file at all, or (a W9 / MSA) has
+  // no signed date, everything but
   // Contacts and Documents is locked until it's uploaded. Nothing is locked while the documents load, or if
   // they fail to.
   const documents = useComplianceDocuments();
   // Coming back from Documents picks up a newly uploaded copy.
   useRefreshOnReturn(documents.refresh);
   const toUpload = useMemo(() => (documents.data ? getDocumentsToUpload(documents.data) : null), [documents.data]);
-  const isLocked = !!toUpload && (toUpload.expired.length > 0 || toUpload.missing.length > 0);
+  const isLocked = !!toUpload && hasDocumentsToUpload(toUpload);
   const lockedMessage = toUpload ? describeDocumentsToUpload(toUpload, LOCKED_SECTIONS) : '';
   const isOpen = (section: ExpandableSection): boolean =>
     expandedSections.has(section) && (section === 'contacts' || !isLocked);
@@ -95,7 +95,6 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
   // A PO opened from here may have been signed or changed since; a bid may have a new total or be completed.
   useRefreshOnReturn(recentPurchaseOrders.refresh);
   useRefreshOnReturn(recentBids.refresh);
-  const openBid = useCallback((bid: Bid) => navigation.navigate('BidDetails', { bidId: bid.id }), [navigation]);
 
   // Home is the first screen after login (the login screens are gone from the
   // stack), so Android's back button would close the app: offer to log out instead.
@@ -196,7 +195,7 @@ export function HomeScreen({ navigation }: Props): React.JSX.Element {
             status={recentBids.status}
             onRetry={recentBids.reload}
             variant="preview"
-            onBidPress={openBid}
+            onBidPress={(bid) => navigation.navigate('BidDetails', { bidId: bid.id })}
           />
         </ExpandableTableSection>
 

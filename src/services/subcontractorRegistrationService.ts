@@ -2,7 +2,7 @@ import axios from 'axios';
 import { SALESFORCE_SUBCONTRACTOR_REGISTRATION_URL } from '../constants/config';
 import { SignedSubcontractorRegistrationParams } from '../navigation/types';
 import { SubcontractorRegistrationApiPayload } from '../types';
-import { formatCompanyAddress } from '../utils/address';
+import { formatCompanyAddress, formatHomeAddress } from '../utils/address';
 import { fetchSalesforceAccessToken, getStoredSalesforceAccessToken } from './salesforceAuthService';
 
 // File type Salesforce expects for every uploaded registration document.
@@ -19,7 +19,8 @@ function buildApiPayload(
     lastName: params.identity.lastName,
     phone: params.identity.phone,
     email: params.identity.email,
-    homeAddress: params.identity.homeAddress,
+    // The API takes the home address as one formatted string.
+    homeAddress: formatHomeAddress(params.identity),
     password,
     confirmPassword,
 
@@ -31,8 +32,8 @@ function buildApiPayload(
     service: params.company.service.join(';'),
     numberOfEmployees: params.company.numberOfEmployees,
 
-    taxClassification: params.w9.taxClassification,
-    taxId: params.w9.taxId,
+    federalTaxClassification: params.w9.taxClassification,
+    taxIdentificationNumber: params.w9.taxId,
     w9SignedDate: params.w9.w9SignedDate,
     w9FileName: params.w9.w9File.name,
     w9FileType: UPLOADED_FILE_TYPE,

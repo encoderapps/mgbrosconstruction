@@ -22,7 +22,16 @@ export function isRejected(status: string): boolean {
   return /\brejected\b/i.test(status);
 }
 
-/** The colour family for a PO, change order or invoice status: done, waiting, refused, or neither. */
+/** An invoice that has been paid in part: "Partially Paid". */
+export function isPartiallyPaid(status: string): boolean {
+  return /\bpartial(?:ly)?\b/i.test(status);
+}
+
+/**
+ * The colour family for a PO, change order or invoice status: done (Signed,
+ * Paid), waiting (Ready for Signature, Pending Approval, Partially Paid),
+ * refused, or neither (e.g. Draft, Created).
+ */
 export function statusTone(status: string): 'success' | 'warning' | 'danger' | null {
   if (isSigned(status) || isPaid(status)) {
     return 'success';
@@ -30,7 +39,7 @@ export function statusTone(status: string): 'success' | 'warning' | 'danger' | n
   if (isRejected(status)) {
     return 'danger';
   }
-  return isAwaitingSignature(status) || isPendingApproval(status) ? 'warning' : null;
+  return isAwaitingSignature(status) || isPendingApproval(status) || isPartiallyPaid(status) ? 'warning' : null;
 }
 
 /** "Signed" / "Signed by both sides", but not "Unsigned" or "Not Signed". */
@@ -43,33 +52,26 @@ function normaliseStatus(status: string): string {
   return status.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-/** The statuses whose tables come first on the Purchase Orders screen, in display order. */
-const STATUS_GROUP_ORDER = ['ready for signature', 'signed', 'draft', 'signed by both sides'];
-
 /**
- * Statuses the backend uses internally (e.g. a freshly created "New" PO) that
- * get no table on the Purchase Orders screen; their POs are left out.
+ * The only statuses with a table on the Purchase Orders screen, in display
+ * order. POs with any other status (New, Signed by both sides, …) are left out.
  */
-const HIDDEN_STATUSES = new Set(['new']);
-
-/** Shown for a PO whose status is blank. */
-export const NO_STATUS_LABEL = 'No Status';
+const STATUS_GROUP_ORDER = ['ready for signature', 'signed', 'draft'];
 
 export interface PurchaseOrderStatusGroup<Order> {
-  /** Unique per group: the normalised status ('' for no status). */
+  /** Unique per group: the normalised status. */
   key: string;
-  /** The status as the API spells it (from its first PO), or NO_STATUS_LABEL. */
+  /** The status as the API spells it (from its first PO). */
   status: string;
   orders: Order[];
 }
 
 /**
- * Splits POs (and change orders) into one group per status: Ready for
- * Signature, Signed, Draft and Signed by both sides first (in that order), then any other status in the order it
- * first appears, then POs with no status. Statuses match ignoring case and
- * spacing, but exactly, so "Signed" and "Signed by both sides" stay apart.
- * Each group keeps the POs' original order; statuses with no POs are left out,
- * as are POs with a hidden status ("New").
+ * Splits POs (and change orders) into one group per shown status: Ready for
+ * Signature, then Signed, then Draft. Statuses match ignoring case and spacing, but
+ * exactly, so "Signed by both sides" isn't "Signed". POs with any other status
+ * (or none) are left out. Each group keeps the POs' original order; statuses
+ * with no POs are left out.
  */
 export function groupPurchaseOrdersByStatus<Order extends { status: string }>(
   orders: readonly Order[],
@@ -77,24 +79,16 @@ export function groupPurchaseOrdersByStatus<Order extends { status: string }>(
   const groups = new Map<string, PurchaseOrderStatusGroup<Order>>();
   for (const order of orders) {
     const key = normaliseStatus(order.status);
-    if (HIDDEN_STATUSES.has(key)) {
+    if (!STATUS_GROUP_ORDER.includes(key)) {
       continue;
     }
     const group = groups.get(key);
     if (group) {
       group.orders.push(order);
     } else {
-      groups.set(key, { key, status: order.status.trim() || NO_STATUS_LABEL, orders: [order] });
+      groups.set(key, { key, status: order.status.trim(), orders: [order] });
     }
   }
 
-  const rank = (key: string): number => {
-    const index = STATUS_GROUP_ORDER.indexOf(key);
-    if (index !== -1) {
-      return index;
-    }
-    return key ? STATUS_GROUP_ORDER.length : STATUS_GROUP_ORDER.length + 1;
-  };
-  // Array.prototype.sort is stable, so other statuses keep their first-appearance order.
-  return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key));
+  return [...groups.values()].sort((a, b) => STATUS_GROUP_ORDER.indexOf(a.key) - STATUS_GROUP_ORDER.indexOf(b.key));
 }

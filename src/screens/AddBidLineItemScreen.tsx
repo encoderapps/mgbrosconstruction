@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthCard } from '../components/AuthCard';
@@ -8,6 +8,7 @@ import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoginInput } from '../components/LoginInput';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
+import { ArrowLeftIcon } from '../assets/icons';
 import { fontFamily, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
@@ -65,9 +66,23 @@ export function AddBidLineItemScreen({ navigation, route }: Props): React.JSX.El
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <HomeHeader />
       <KeyboardAwareScrollView contentContainerStyle={styles.container}>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          disabled={isSaving}
+          hitSlop={10}
+          style={[styles.backButton, isSaving && styles.backDisabled]}
+          accessibilityRole="button"
+          accessibilityLabel="Back to Bid Details"
+          accessibilityState={{ disabled: isSaving }}
+        >
+          <ArrowLeftIcon size={18} color={welcomeColors.textPrimary} />
+          <Text style={styles.backText}>Bid Details</Text>
+        </Pressable>
         <AuthCard style={styles.card}>
           <Text style={styles.bidNumber}>{bidNumber}</Text>
-          <ScreenTitleBar title="Add Line Item" onBackPress={() => navigation.goBack()} backDisabled={isSaving} />
+          <View style={styles.titleBar}>
+            <ScreenTitleBar title="Add Line Item" />
+          </View>
           <LoginInput
             label="Description"
             required
@@ -114,8 +129,28 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     gap: 12,
   },
+  // Same as the Upload Document screen's back button.
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 8,
+  },
+  backDisabled: {
+    opacity: 0.5,
+  },
+  backText: {
+    fontFamily: fontFamily.semiBold,
+    fontWeight: '600',
+    fontSize: 15,
+    color: welcomeColors.textPrimary,
+  },
   card: {
     paddingTop: 12,
+  },
+  // Room between the title bar and the first field.
+  titleBar: {
+    marginBottom: 16,
   },
   bidNumber: {
     fontFamily: fontFamily.semiBold,

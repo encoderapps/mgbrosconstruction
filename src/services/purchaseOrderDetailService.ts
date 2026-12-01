@@ -9,6 +9,7 @@ import {
   PurchaseOrderLineItem,
   PurchaseOrderPaymentTerm,
   SignatureOnFile,
+  SignedChangeOrderFile,
 } from '../types/purchaseOrder';
 import { decodeHtmlEntities, htmlToPlainText } from '../utils/html';
 import { withCalculatedAmounts } from '../utils/paymentTerms';
@@ -90,6 +91,27 @@ function toSignedPdfBase64(po: PurchaseOrderApiRecord): string | null {
   return base64?.replace(/^data:[^,]*,/, '').replace(/\s/g, '') || null;
 }
 
+/** A base64 PDF ready to write to a file: any "data:…;base64," prefix and line breaks removed. */
+function cleanPdfBase64(base64: string | null | undefined): string | null {
+  return base64?.replace(/^data:[^,]*,/, '').replace(/\s/g, '') || null;
+}
+
+/** The PO's signed change orders (both kinds) that come with a PDF and a file name. */
+function toSignedChangeOrderFiles(po: PurchaseOrderApiRecord): SignedChangeOrderFile[] {
+  const records = [...(po.signedMyJobChangeOrderFiles ?? []), ...(po.signedJobChangeOrderFiles ?? [])];
+  return records.flatMap((record) => {
+    const fileName = record?.fileName?.trim();
+    const pdfBase64 = cleanPdfBase64(record?.pdfBase64Data);
+    return fileName && pdfBase64 ? [{ fileName, signedDate: record.signedDate?.trim() || null, pdfBase64 }] : [];
+  });
+}
+
+/** The signing date of the newest signed copy of this PO, or null when there's none. */
+function newestSignedFileDate(po: PurchaseOrderApiRecord): string | null {
+  const dates = (po.signedPurchaseOrderFiles ?? []).map((file) => file.signedDate).filter((date): date is string => !!date);
+  return dates.sort().at(-1) ?? null;
+}
+
 /** Fetches one purchase order's details (GET /purchaseorderdetail?poId=…&accountId=…). */
 export async function fetchPurchaseOrderDetail(accountId: string, poId: string): Promise<PurchaseOrderDetail> {
   const data = await salesforceGet<PurchaseOrderDetailApiResponse>(SALESFORCE_PURCHASE_ORDER_DETAIL_URL, {
@@ -108,8 +130,9 @@ export async function fetchPurchaseOrderDetail(accountId: string, poId: string):
   const lineItems = (po.poDetails ?? []).map(toLineItem);
   const signatureOnFile = toSignatureOnFile(po);
   // When the vendor has signed, the API's date of signing and its signature on file are the PO's signature.
+  // Not po.signedDate: that's the registration signature's date, the same on every PO.
   const hasVendorSigned = !!po.vendorSigned || isSigned(po.status ?? '');
-  const vendorSignedDate = hasVendorSigned ? po.vendorSignedDate || po.signedDate || null : null;
+  const vendorSignedDate = hasVendorSigned ? po.vendorSignedDate || newestSignedFileDate(po) : null;
   const signedPdfBase64 = toSignedPdfBase64(po);
   const lineItemsTotal = lineItems.reduce((sum, item) => sum + item.amount, 0);
   // Some POs report a total of 0 despite having priced line items; fall back to their sum.
@@ -132,6 +155,7 @@ export async function fetchPurchaseOrderDetail(accountId: string, poId: string):
     signatureOnFile,
     // A signed file from signedPurchaseOrderFiles means it's signed, even if the status lags behind.
     signedPdfBase64: hasVendorSigned || po.signedPurchaseOrderFiles?.length ? signedPdfBase64 : null,
+    signedChangeOrderFiles: toSignedChangeOrderFiles(po),
     opportunityId: po.opportunityId?.trim() || null,
     // NOTE: the detail API doesn't return these. usePurchaseOrderDetail adds the PO
     // date (from the Purchase Orders list), a signature made on this device (for POs

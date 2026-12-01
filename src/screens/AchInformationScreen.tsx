@@ -3,18 +3,21 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthCard } from '../components/AuthCard';
+import { AuthCardHeader } from '../components/AuthCardHeader';
 import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
 import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoginInput } from '../components/LoginInput';
+import { SelectInput } from '../components/SelectInput';
 import { ScreenTitleBar } from '../components/ScreenTitleBar';
-import { AlertCircleIcon, CardIcon, LockIcon } from '../assets/icons';
+import { AlertCircleIcon, CardIcon, EyeIcon, LockIcon, MailIcon } from '../assets/icons';
 import { fontFamily, radius, toneColors, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
-import { ACH_ACCOUNT_TYPE } from '../constants/paymentSettings';
+import { ACH_ACCOUNT_TYPES, isAchAccountType, toAchAccountType } from '../constants/paymentSettings';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
 import { saveAchInfo } from '../services/paymentSettingsService';
+import { loginSubcontractor } from '../services/subcontractorLoginService';
 import {
   ACCOUNT_NUMBER_MAX_LENGTH,
   ACCOUNT_NUMBER_MIN_LENGTH,
@@ -34,10 +37,48 @@ export function AchInformationScreen({ navigation, route }: Props): React.JSX.El
   const [bankName, setBankName] = useState(existing?.bankName ?? '');
   const [accountNumber, setAccountNumber] = useState(existing?.accountNumber ?? '');
   const [routingNumber, setRoutingNumber] = useState(existing?.routingNumber ?? '');
+  // Started from the saved details when they name one of the choices (older ones may say "Bank Account").
+  const [accountType, setAccountType] = useState<string>(toAchAccountType(existing?.accountType));
   const [confirmAccountNumber, setConfirmAccountNumber] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  // Leaving mid-save would lose the result.
-  useBlockBackWhile(isSaving);
+  // Bank details are sensitive: the user signs in again (email and password) before the form shows.
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [email, setEmail] = useState(company?.email ?? '');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  // Leaving mid-request would lose the result.
+  useBlockBackWhile(isSaving || isSigningIn);
+
+  const handleSignIn = async (): Promise<void> => {
+    if (!email.trim()) {
+      Alert.alert('Missing email', 'Please enter your email address.');
+      return;
+    }
+    if (!password) {
+      Alert.alert('Missing password', 'Please enter your password.');
+      return;
+    }
+    setIsSigningIn(true);
+    try {
+      const result = await loginSubcontractor(email.trim(), password);
+      if (!result.success || !result.IsLoginSuccessful) {
+        Alert.alert('Unable to sign in', result.message || 'Please check your email and password and try again.');
+        return;
+      }
+      // Only the account that's logged in may change its own bank details.
+      if (!company?.accountId || result.accountId !== company.accountId) {
+        Alert.alert('Unable to sign in', 'Please sign in with the account you are logged in with.');
+        return;
+      }
+      setPassword('');
+      setIsSignedIn(true);
+    } catch {
+      Alert.alert('Unable to sign in', 'Something went wrong while signing in. Please try again.');
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
 
   /** The first problem with the form, as an alert's title and message; null when it's ready to save. */
   const findProblem = (): [string, string] | null => {
@@ -72,11 +113,12 @@ export function AchInformationScreen({ navigation, route }: Props): React.JSX.El
       Alert.alert('Unable to save', 'Your account could not be found. Please log in again.');
       return;
     }
-
     setIsSaving(true);
     try {
       const ach = await saveAchInfo(company.accountId, company.name, {
         bankName,
+        // Optional: none chosen is sent as no account type.
+        accountType: isAchAccountType(accountType) ? accountType : null,
         accountNumber,
         routingNumber,
       });
@@ -92,8 +134,49 @@ export function AchInformationScreen({ navigation, route }: Props): React.JSX.El
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <HomeHeader />
       <KeyboardAwareScrollView contentContainerStyle={styles.container}>
-        <ScreenTitleBar title="ACH Information" onBackPress={() => navigation.goBack()} backDisabled={isSaving} />
+        <ScreenTitleBar
+          title="ACH Information"
+          onBackPress={() => navigation.goBack()}
+          backDisabled={isSaving || isSigningIn}
+        />
 
+        {!isSignedIn ? (
+          <AuthCard>
+            <AuthCardHeader
+              icon={<LockIcon width={18} height={12} color={welcomeColors.accent} />}
+              title="Sign In"
+              subtitle="For your security, please sign in again to add your bank details."
+            />
+            <LoginInput
+              label="Email"
+              placeholder="Enter your email"
+              value={email}
+              onChangeText={setEmail}
+              leftIcon={<MailIcon size={16} color={welcomeColors.inputPlaceholder} />}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              editable={!isSigningIn}
+            />
+            <LoginInput
+              label="Password"
+              placeholder="Enter your password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              leftIcon={<LockIcon width={22} height={14} color={welcomeColors.inputPlaceholder} />}
+              rightIcon={
+                <EyeIcon width={20} height={14} color={welcomeColors.inputPlaceholder} visible={showPassword} />
+              }
+              onRightIconPress={() => setShowPassword((prev) => !prev)}
+              editable={!isSigningIn}
+            />
+            <AuthPrimaryButton
+              title={isSigningIn ? 'Signing in…' : 'Sign In'}
+              onPress={handleSignIn}
+              disabled={isSigningIn}
+            />
+          </AuthCard>
+        ) : (
         <AuthCard>
           <View style={styles.notice}>
             <AlertCircleIcon size={15} color={toneColors.success.foreground} />
@@ -117,13 +200,13 @@ export function AchInformationScreen({ navigation, route }: Props): React.JSX.El
             maxLength={BANK_NAME_MAX_LENGTH}
             editable={!isSaving}
           />
-          {/* Fixed: Salesforce saves every ACH account as a Bank Account. */}
-          <LoginInput
+          <SelectInput
             label="Account Type"
-            placeholder={ACH_ACCOUNT_TYPE}
-            value={ACH_ACCOUNT_TYPE}
-            onChangeText={() => {}}
-            editable={false}
+            placeholder="Select account type (optional)"
+            value={accountType}
+            options={ACH_ACCOUNT_TYPES}
+            onSelect={setAccountType}
+            disabled={isSaving}
           />
           <LoginInput
             label="Account Number"
@@ -166,6 +249,7 @@ export function AchInformationScreen({ navigation, route }: Props): React.JSX.El
             disabled={isSaving}
           />
         </AuthCard>
+        )}
       </KeyboardAwareScrollView>
     </SafeAreaView>
   );

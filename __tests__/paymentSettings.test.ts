@@ -9,6 +9,9 @@ import {
 } from '../src/utils/bankAccount';
 import { formatDateTime } from '../src/utils/formatDate';
 
+// Its file download pulls in react-native-blob-util, which Jest can't load; not used here.
+jest.mock('../src/services/documentFileService', () => ({ downloadSalesforceFileToCache: jest.fn() }));
+
 // Real, public ABA routing numbers (they pass the checksum).
 const CHASE_ROUTING = '021000021';
 const CHASE_IL_ROUTING = '071000013';
@@ -79,7 +82,7 @@ describe('generateAchFormPdf', () => {
       ach: {
         bankName: 'Chase Bank',
         accountHolderName: COMPANY.name,
-        accountType: 'Bank Account',
+        accountType: 'Checking Account',
         accountNumber: '987654321',
         routingNumber: CHASE_ROUTING,
         generatedAt: new Date(2025, 4, 18, 10, 30).toISOString(),

@@ -6,6 +6,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthCard } from '../components/AuthCard';
 import { AuthCardHeader } from '../components/AuthCardHeader';
 import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
+import { Checkbox } from '../components/Checkbox';
 import { DateInput } from '../components/DateInput';
 import { HomeHeader } from '../components/HomeHeader';
 import { LoginInput } from '../components/LoginInput';
@@ -45,6 +46,8 @@ export function AddComplianceDocumentScreen({ navigation, route }: Props): React
   const [taxId, setTaxId] = useState(formatTaxIdInput(current?.taxId ?? ''));
   const [insuranceCompanyName, setInsuranceCompanyName] = useState(current?.insuranceCompanyName ?? '');
   const [policyNumber, setPolicyNumber] = useState(current?.policyNumber ?? '');
+  const isGeneralLiability = documentType === 'generalLiability';
+  const [additionalInsured, setAdditionalInsured] = useState(current?.additionalInsured ?? false);
   const accountId = useSubcontractorSession().company?.accountId;
   const [signedDate, setSignedDate] = useState('');
   const [effectiveDate, setEffectiveDate] = useState('');
@@ -136,7 +139,11 @@ export function AddComplianceDocumentScreen({ navigation, route }: Props): React
     if (isW9) {
       details = { taxClassification, taxId };
     } else if (isCertificate) {
-      details = { insuranceCompanyName: insuranceCompanyName.trim(), policyNumber: policyNumber.trim() };
+      details = {
+        insuranceCompanyName: insuranceCompanyName.trim(),
+        policyNumber: policyNumber.trim(),
+        ...(isGeneralLiability && { additionalInsured }),
+      };
     }
 
     setIsSaving(true);
@@ -228,6 +235,11 @@ export function AddComplianceDocumentScreen({ navigation, route }: Props): React
                 onChangeText={setPolicyNumber}
                 editable={!isSaving}
               />
+              {isGeneralLiability && (
+                <View pointerEvents={isSaving ? 'none' : 'auto'} collapsable={false}>
+                  <Checkbox label="Additional Insured" checked={additionalInsured} onChange={setAdditionalInsured} />
+                </View>
+              )}
             </>
           )}
 

@@ -63,7 +63,7 @@ export function SubcontractorLoginScreen({ navigation }: Props): React.JSX.Eleme
       setCompany({
         accountId: result.accountId ?? '',
         name: result.companyName ?? '',
-        address: result.homeAddress ?? '',
+        address: result.companyAddress ?? '',
         email: result.email ?? '',
         phone: result.phone ?? '',
         paperworkStatus: result.subsPaperworkMG ?? '',

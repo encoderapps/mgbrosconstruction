@@ -7,6 +7,7 @@ import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
 import { ChangeOrderHeaderCard } from '../components/ChangeOrderHeaderCard';
 import { ChangeOrderItemsCard } from '../components/ChangeOrderItemsCard';
 import { ChangeOrderSummaryCard } from '../components/ChangeOrderSummaryCard';
+import { FullHeightPdf } from '../components/FullHeightPdf';
 import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoadStateMessage } from '../components/LoadStateMessage';
@@ -17,6 +18,7 @@ import { AuthStackParamList } from '../navigation/types';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
 import { ChangeOrderScreenData, useChangeOrderDetail } from '../hooks/useChangeOrderDetail';
+import { usePdfFile } from '../hooks/usePdfFile';
 import { signChangeOrder } from '../services/changeOrderService';
 import { buildChangeOrderPdfBase64 } from '../services/purchaseOrderPdfService';
 import { ChangeOrderSignature } from '../types/changeOrder';
@@ -41,8 +43,12 @@ export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JS
   const [isSigning, setIsSigning] = useState(false);
   // Set only after the API confirms the signing.
   const [signedSignature, setSignedSignature] = useState<ChangeOrderSignature | null>(null);
+  // The signed change order sent to the API, shown under the signed state until the API's copy loads.
+  const [sentPdfBase64, setSentPdfBase64] = useState<string | null>(null);
   // Leaving mid-request would lose the result.
   useBlockBackWhile(isSigning);
+  // The signed change order the API has (signedMyJobChangeOrderFiles / signedJobChangeOrderFiles), else the one sent.
+  const signedPdfFile = usePdfFile(summary.name, signedSignature ? data?.signedPdfBase64 ?? sentPdfBase64 : null);
 
   const handleSign = async (
     { changeOrder, purchaseOrder }: ChangeOrderScreenData,
@@ -79,6 +85,9 @@ export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JS
           },
       );
       setSignedSignature(result.signature);
+      setSentPdfBase64(signedPdf.base64);
+      // Picks up the signed change order file the API now has.
+      refresh();
     } catch (error) {
       Alert.alert('Unable to sign', error instanceof Error ? error.message : 'Please try again.');
       // It may have changed since it was loaded (e.g. signed elsewhere): show its real status
@@ -109,6 +118,13 @@ export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JS
       />
       <SignatureOnFileCard name={signature.name} imageBase64={signature.imageBase64} date={signature.date} />
       <AuthPrimaryButton title="Back to Change Order" onPress={() => navigation.goBack()} />
+      <FullHeightPdf
+        path={signedPdfFile.path}
+        hasError={signedPdfFile.hasError}
+        onError={signedPdfFile.setError}
+        onRetry={signedPdfFile.retry}
+        errorMessage="Unable to display the change order."
+      />
     </>
   );
 

@@ -22,10 +22,10 @@ const NO_ORDERS: PurchaseOrder[] = [];
 const NO_CHANGE_ORDERS: PurchaseOrderListChangeOrder[] = [];
 
 /**
- * "View All" from the Home screen's Purchase Orders card: every purchase order
- * and change order, in one table per status (Ready for Signature, Signed,
- * Draft, Signed by both sides, then any other status), a PO and a change
- * order with the same status sharing a table.
+ * "View All" from the Home screen's Purchase Orders card: the purchase orders
+ * and change orders that are Ready for Signature, Signed or Draft, one table
+ * per status, a PO and a change order with the same status sharing a table.
+ * Any other status (New, Signed by both sides, …) isn't shown.
  */
 export function PurchaseOrdersScreen({ navigation }: Props): React.JSX.Element {
   const accountId = useSubcontractorSession().company?.accountId;
@@ -74,7 +74,8 @@ export function PurchaseOrdersScreen({ navigation }: Props): React.JSX.Element {
       return (
         <AuthCard style={styles.tableCard}>
           <PurchaseOrderStatusTable
-            rows={rows}
+            // Empty: POs whose status isn't shown (e.g. all New) mustn't be listed here either.
+            rows={[]}
             status={status}
             onRetry={reload}
             onOrderPress={openOrder}

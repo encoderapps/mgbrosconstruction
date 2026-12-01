@@ -1,4 +1,4 @@
-import { SubcontractorCompanyData } from '../navigation/types';
+import { SubcontractorCompanyData, SubcontractorIdentityData } from '../navigation/types';
 import { US_STATES } from '../constants/usStates';
 
 /** US ZIP code: exactly 5 digits. */
@@ -27,6 +27,14 @@ export function formatCompanyAddress(company: SubcontractorCompanyData): string 
     company.companyState,
     company.companyZipCode,
   ]);
+}
+
+/**
+ * Joins the separate home address fields into the single `homeAddress`
+ * string the registration API expects, e.g. "7428 Juniper Ridge Rd, Phoenix, AZ, 85001".
+ */
+export function formatHomeAddress(identity: SubcontractorIdentityData): string {
+  return joinAddressParts([identity.homeStreetAddress, identity.homeCity, identity.homeState, identity.homeZipCode]);
 }
 
 export interface AddressParts {

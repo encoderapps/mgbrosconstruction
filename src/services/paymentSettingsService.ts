@@ -1,5 +1,5 @@
 import { SALESFORCE_ACH_URL, SALESFORCE_INSTANCE_URL, SALESFORCE_SUBCONTRACTOR_ACH_URL } from '../constants/config';
-import { ACH_ACCOUNT_TYPE } from '../constants/paymentSettings';
+import { isAchAccountType } from '../constants/paymentSettings';
 import { AchApiPayload, AchApiResponse, AchPdfApiRecord, SubcontractorAchApiResponse } from '../types';
 import { AchFormPdf, AchInfo, DueDateTerm, NewAchInfo, PaymentSettings } from '../types/paymentSettings';
 import { downloadSalesforceFileToCache } from './documentFileService';
@@ -87,8 +87,8 @@ async function fetchAchInfo(accountId: string): Promise<AchInfo | null> {
   return {
     bankName: form.bankName?.trim() ?? '',
     accountHolderName: data.subcontractorName?.trim() ?? '',
-    // Salesforce saves every ACH account as a Bank Account (it may send null).
-    accountType: ACH_ACCOUNT_TYPE,
+    // Details saved before Checking / Savings could be chosen may say "Bank Account", or nothing.
+    accountType: form.accountType?.trim() ?? '',
     accountNumber: form.accountNumber?.trim() ?? '',
     routingNumber: form.routingNumber?.trim() ?? '',
     generatedAt: pdf?.createdDate ?? null,
@@ -140,6 +140,10 @@ export async function saveAchInfo(accountId: string, accountHolderName: string, 
   if (!/^\d+$/.test(input.routingNumber) || input.routingNumber.length !== ROUTING_NUMBER_LENGTH) {
     throw new Error(`Please enter a valid ${ROUTING_NUMBER_LENGTH}-digit routing number.`);
   }
+  // Optional, but when given it must be one of the choices.
+  if (input.accountType !== null && !isAchAccountType(input.accountType)) {
+    throw new Error('Please select the account type: Checking or Savings.');
+  }
 
   const payload: AchApiPayload = {
     accountId,
@@ -148,6 +152,7 @@ export async function saveAchInfo(accountId: string, accountHolderName: string, 
     // The form has already checked the two match.
     confirmAccountNumber: input.accountNumber,
     routingNumber: input.routingNumber,
+    ...(input.accountType && { accountType: input.accountType }),
   };
   const data = await salesforceSend<AchApiResponse>(
     { method: 'post', url: SALESFORCE_ACH_URL, data: payload },
@@ -160,7 +165,7 @@ export async function saveAchInfo(accountId: string, accountHolderName: string, 
   const ach: AchInfo = {
     bankName: data.bankName?.trim() || bankName,
     accountHolderName: accountHolderName.trim(),
-    accountType: ACH_ACCOUNT_TYPE,
+    accountType: input.accountType ?? '',
     accountNumber: input.accountNumber,
     routingNumber: data.routingNumber?.trim() || input.routingNumber,
     generatedAt: new Date().toISOString(),

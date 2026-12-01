@@ -24,6 +24,8 @@ export interface SubcontractorLoginResponse {
   email?: string | null;
   phone?: string | null;
   homeAddress?: string | null;
+  /** Shown as the company's address on Profile and Contact. */
+  companyAddress?: string | null;
   /** The account's paperwork status; "Complete" means it's all in order, anything else (e.g. "Not MG Bros Sub") that it isn't (see isPaperworkComplete). */
   subsPaperworkMG?: string | null;
   /**
@@ -51,8 +53,8 @@ export interface SubcontractorRegistrationApiPayload {
   service: string;
   numberOfEmployees: string;
 
-  taxClassification: string;
-  taxId: string;
+  federalTaxClassification: string;
+  taxIdentificationNumber: string;
   w9SignedDate: string;
   w9FileName: string;
   w9FileType: string;
@@ -129,7 +131,9 @@ export interface InvoiceApiRecord {
   vendorNumber?: string | null;
   /** The older name for vendorNumber. */
   vendorInvoiceNumber?: string | null;
-  /** Salesforce may send amounts as text, e.g. "1000.00". */
+  /** The invoice's own amount, e.g. 200.00. Salesforce may send amounts as text, e.g. "200.00". */
+  invoiceAmount?: number | string | null;
+  /** The purchase order's total, not the invoice's (read only when invoiceAmount is missing). */
   totalAmount?: number | string | null;
   /** e.g. "Created". */
   status?: string | null;
@@ -139,6 +143,10 @@ export interface InvoiceApiRecord {
   /** The job (opportunity) the invoice is for, e.g. "ABC Construction opportunity". */
   relatedToJobName?: string | null;
   relatedToJobId?: string | null;
+  /** The purchase order (Job_Purchase_Order__c) the invoice is against; null when none. */
+  jobPurchaseOrderId?: string | null;
+  /** What's still unpaid on the invoice, when the API sends it. */
+  balanceDue?: number | string | null;
 }
 
 export interface InvoicesApiResponse {
@@ -252,6 +260,9 @@ export interface PurchaseOrderDetailApiResponse {
     pdfBase64Data?: string | null;
     /** The signed copies of the PO; the newest is the one shown. */
     signedPurchaseOrderFiles?: SignedPurchaseOrderFileApiRecord[] | null;
+    /** The PO's signed change orders: "My Change Order"s (made in this app) and job change orders. */
+    signedMyJobChangeOrderFiles?: SignedChangeOrderFileApiRecord[] | null;
+    signedJobChangeOrderFiles?: SignedChangeOrderFileApiRecord[] | null;
     /**
      * The job (Opportunity) the PO belongs to, which a new invoice is created on.
      * NOTE: not returned yet; the PO record has it (Job__c / Opportunity__c).
@@ -268,6 +279,20 @@ export interface SignedPurchaseOrderFileApiRecord {
   signedDate?: string | null;
   /** The signed PO as a base64 PDF. */
   pdfBase64Data?: string | null;
+}
+
+/** One signed change order, as in the PO detail's signedMyJobChangeOrderFiles / signedJobChangeOrderFiles. */
+export interface SignedChangeOrderFileApiRecord {
+  /** e.g. "Signed_CO_J-CO_0000029_Anderson_Builders_LLC.pdf": the name the app gives it when signing. */
+  fileName?: string | null;
+  /** YYYY-MM-DD. */
+  signedDate?: string | null;
+  /** The signed change order as a base64 PDF. */
+  pdfBase64Data?: string | null;
+  fileLink?: string | null;
+  contentDocumentId?: string | null;
+  bkFileId?: string | null;
+  bkFileNumber?: string | null;
 }
 
 /** One term as sent to PATCH /modifyPaymentTerms; Salesforce works out the amount. */
@@ -525,15 +550,18 @@ export interface SoqlQueryResponse<SObject> {
   records: SObject[];
 }
 
-/** POST /invoices/create request body. Dates are YYYY-MM-DD. */
+/** POST /bookkeeping/invoice/create request body. The API creates the invoice as Draft. */
 export interface CreateInvoiceApiPayload {
-  poId: string;
-  /** The PO's job (Job__c). */
-  opportunityId: string;
-  vendorInvoiceNumber: string;
-  createdDate: string;
+  jobPurchaseOrderId: string;
+  accountId: string;
+  /** In dollars. */
+  invoiceAmount: number;
+  /** The subcontractor's own invoice number, e.g. "INV-0017655". */
+  vendorNumber: string;
+  /** YYYY-MM-DD. */
   dueDate: string;
-  status: string;
+  /** Optional; the app doesn't ask for it. */
+  notes?: string;
 }
 
 export interface CreateInvoiceApiResponse {
@@ -572,7 +600,9 @@ export interface PurchaseOrderInvoiceApiRecord {
   /** The PO detail API's name for the vendor's own invoice number. */
   vendorNumber?: string | null;
   status?: string | null;
-  /** Salesforce may send amounts as text, e.g. "1000.00". */
+  /** The invoice's own amount, e.g. 200.00. Salesforce may send amounts as text, e.g. "200.00". */
+  invoiceAmount?: number | string | null;
+  /** In newer responses the purchase order's total, so only a fallback when invoiceAmount is missing. */
   totalAmount?: number | string | null;
   amount?: number | string | null;
   balanceDue?: number | string | null;
@@ -682,11 +712,13 @@ export type SubcontractorDocumentUploadDates =
  * insurer and policy; none for an MSA.
  */
 export interface SubcontractorDocumentUploadDetails {
-  taxClassification?: string;
+  federalTaxClassification?: string;
   /** e.g. "12-3456789". */
-  taxId?: string;
+  taxIdentificationNumber?: string;
   glInsuranceCompanyName?: string;
   glPolicyNumber?: string;
+  /** General Liability only: whether MG Bros is named as additional insured. */
+  glAdditionalInsured?: boolean;
   wcInsuranceCompanyName?: string;
   wcPolicyNumber?: string;
 }
@@ -795,6 +827,8 @@ export interface ContactApiRecord {
   phone: string | null;
   /** One line, e.g. "456 Industrial Area, Jaipur, Rajasthan". */
   address: string | null;
+  /** The contact's home address, one line; the address shown for the contact. */
+  homeAddress?: string | null;
   city: string | null;
   state: string | null;
   postalCode: string | null;
@@ -881,6 +915,8 @@ export interface AchApiPayload {
   accountNumber: string;
   confirmAccountNumber: string;
   routingNumber: string;
+  /** "Checking" or "Savings"; left out when none was chosen (it's optional). */
+  accountType?: string;
 }
 
 /** POST /ach/v1/ response. */

@@ -7,7 +7,10 @@ export function buildRegistrationData(params: SignedSubcontractorRegistrationPar
     lastName: params.identity.lastName,
     phone: params.identity.phone,
     email: params.identity.email,
-    homeAddress: params.identity.homeAddress,
+    homeStreetAddress: params.identity.homeStreetAddress,
+    homeCity: params.identity.homeCity,
+    homeState: params.identity.homeState,
+    homeZipCode: params.identity.homeZipCode,
 
     companyName: params.company.company,
     companyStreetAddress: params.company.companyStreetAddress,

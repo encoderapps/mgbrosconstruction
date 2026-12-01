@@ -1,20 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  BackHandler,
-  Image,
-  LayoutChangeEvent,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import Pdf from 'react-native-pdf';
+import { ActivityIndicator, Alert, BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CommonActions } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
+import { FullHeightPdf } from '../components/FullHeightPdf';
 import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoginInput } from '../components/LoginInput';
@@ -41,11 +31,6 @@ import { signedPurchaseOrderFileName } from '../utils/signedDocument';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'PurchaseOrderSigning'>;
 
-/** Gap between PDF pages, in the viewer's points. */
-const PAGE_SPACING = 8;
-/** US Letter (612 × 792 pt), used until the viewer reports the real page size. */
-const DEFAULT_PAGE_ASPECT_RATIO = 792 / 612;
-
 /**
  * Opened from Sign PO on the review screen: the PO as a PDF, then the
  * signer's full name and one of three signature styles. Sign calls the
@@ -67,13 +52,7 @@ export function PurchaseOrderSigningScreen({ navigation, route }: Props): React.
   const [pdfPath, setPdfPath] = useState<string | null>(null);
   const [pdfAttempt, setPdfAttempt] = useState(0);
   const [hasPdfError, setHasPdfError] = useState(false);
-  // The PDF is drawn at its full height (the screen scrolls, not the PDF), which
-  // needs its width on screen and its page count and shape.
-  const [pdfWidth, setPdfWidth] = useState(0);
-  const [pdfLayout, setPdfLayout] = useState({ pageCount: 1, pageAspectRatio: DEFAULT_PAGE_ASPECT_RATIO });
   const isMountedRef = useRef(true);
-  const pdfHeight =
-    pdfWidth * pdfLayout.pageAspectRatio * pdfLayout.pageCount + PAGE_SPACING * (pdfLayout.pageCount - 1);
 
   const signatureName = fullName.trim().replace(/\s+/g, ' ');
   const hasName = signatureName.length > 0;
@@ -88,7 +67,8 @@ export function PurchaseOrderSigningScreen({ navigation, route }: Props): React.
       initialsImageBase64: savedSignature.initialsImageBase64,
       date: null,
     });
-  const registeredSignatureDate = registeredSignature?.date ?? todayDateString();
+  // Each PO is signed on the day it's signed, not the day the signature was registered.
+  const registeredSignatureDate = todayDateString();
 
   // Stable, so the PDF isn't rebuilt on every render.
   const vendor = useMemo(
@@ -143,7 +123,6 @@ export function PurchaseOrderSigningScreen({ navigation, route }: Props): React.
     },
     [pdfPath],
   );
-  const pdfSource = useMemo(() => (pdfPath ? { uri: `file://${pdfPath}` } : null), [pdfPath]);
 
   // Don't let the user leave mid-request (Android back, iOS swipe), so the result is never lost.
   useEffect(() => {
@@ -235,53 +214,6 @@ export function PurchaseOrderSigningScreen({ navigation, route }: Props): React.
         setIsSigning(false);
       }
     }
-  };
-
-  const handlePdfWrapperLayout = (event: LayoutChangeEvent): void => {
-    // The wrapper's 1pt border on each side isn't room for the PDF.
-    const width = Math.floor(event.nativeEvent.layout.width - 2);
-    setPdfWidth((current) => (current === width ? current : width));
-  };
-
-  const renderPdf = (): React.JSX.Element => {
-    if (hasPdfError) {
-      return (
-        <View style={styles.messageBox}>
-          <Text style={styles.messageText}>Unable to display the purchase order.</Text>
-          <Pressable onPress={() => setPdfAttempt((attempt) => attempt + 1)} hitSlop={8} accessibilityRole="button">
-            <Text style={styles.retryText}>Try again</Text>
-          </Pressable>
-        </View>
-      );
-    }
-    if (!pdfSource || pdfWidth === 0) {
-      return <ActivityIndicator style={styles.pdfLoading} color={welcomeColors.accent} />;
-    }
-    // Every page is laid out at full size and the viewer itself never scrolls or
-    // zooms, so the screen's scroll moves through the whole document.
-    return (
-      <Pdf
-        source={pdfSource}
-        style={[styles.pdf, { width: pdfWidth, height: pdfHeight }]}
-        fitPolicy={0}
-        minScale={1}
-        maxScale={1}
-        scrollEnabled={false}
-        spacing={PAGE_SPACING}
-        trustAllCerts={false}
-        onLoadComplete={(pageCount, _path, size) => {
-          setPdfLayout({
-            pageCount: Math.max(1, pageCount),
-            pageAspectRatio: size.width > 0 ? size.height / size.width : DEFAULT_PAGE_ASPECT_RATIO,
-          });
-        }}
-        renderActivityIndicator={() => <ActivityIndicator color={welcomeColors.accent} />}
-        onError={(error) => {
-          console.error('Failed to render the purchase order PDF:', error);
-          setHasPdfError(true);
-        }}
-      />
-    );
   };
 
   const renderSignatureSection = (): React.JSX.Element | null => {
@@ -393,9 +325,13 @@ export function PurchaseOrderSigningScreen({ navigation, route }: Props): React.
             )}
           </View>
         )}
-        <View style={styles.pdfWrapper} onLayout={handlePdfWrapperLayout}>
-          {renderPdf()}
-        </View>
+        <FullHeightPdf
+          path={pdfPath}
+          hasError={hasPdfError}
+          onError={() => setHasPdfError(true)}
+          onRetry={() => setPdfAttempt((attempt) => attempt + 1)}
+          errorMessage="Unable to display the purchase order."
+        />
         {renderSignatureSection()}
       </>
     );
@@ -506,21 +442,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontSize: 14,
     color: welcomeColors.textPrimary,
-  },
-  pdfWrapper: {
-    minHeight: 160,
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: welcomeColors.cardBorder,
-    backgroundColor: welcomeColors.cardBackground,
-    overflow: 'hidden',
-  },
-  pdf: {
-    backgroundColor: welcomeColors.cardBackground,
-  },
-  pdfLoading: {
-    paddingVertical: 32,
   },
   signatureSection: {
     marginTop: 6,

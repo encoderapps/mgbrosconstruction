@@ -5,6 +5,7 @@ import {
   getDocumentSummary,
   describeDocumentsToUpload,
   getDocumentsToUpload,
+  hasDocumentsToUpload,
   getExpiredDocumentTypes,
   isInsuranceCertificate,
   isPaperworkComplete,
@@ -95,7 +96,9 @@ describe('getDocumentStatus', () => {
       );
     }
     // Even an expiration date from the backend doesn't expire it.
-    expect(getDocumentStatus('w9', file({ expirationDate: '2026-10-06' }), TODAY).tone).toBe('success');
+    expect(
+      getDocumentStatus('w9', file({ signedDate: '2026-09-18', expirationDate: '2026-10-06' }), TODAY).tone,
+    ).toBe('success');
   });
 
   it('reports a certificate far from expiry as active', () => {
@@ -260,12 +263,18 @@ describe('canAddDocument', () => {
       expect(canAddDocument({ type, current: file({ signedDate: '2019-03-12' }), previousVersions: [] })).toBe(false);
     }
   });
+
+  it('lets a W9 or MSA on file with no signed date be replaced', () => {
+    for (const type of ['w9', 'masterSubcontractAgreement'] as const) {
+      expect(canAddDocument({ type, current: file({ signedDate: null }), previousVersions: [] })).toBe(true);
+    }
+  });
 });
 
 describe('getDocumentsToUpload', () => {
   it('lists expired documents and those with nothing on file', () => {
     const documents = [
-      { type: 'w9' as const, current: file({ expirationDate: null }), previousVersions: [] },
+      { type: 'w9' as const, current: file({ signedDate: '2026-09-18', expirationDate: null }), previousVersions: [] },
       { type: 'generalLiability' as const, current: file({ expirationDate: '2026-10-06' }), previousVersions: [] },
       { type: 'workersComp' as const, current: file({ expirationDate: '2027-01-01' }), previousVersions: [] },
       { type: 'masterSubcontractAgreement' as const, current: null, previousVersions: [] },
@@ -273,7 +282,16 @@ describe('getDocumentsToUpload', () => {
     expect(getDocumentsToUpload(documents, TODAY)).toEqual({
       expired: ['generalLiability'],
       missing: ['masterSubcontractAgreement'],
+      missingSignedDate: [],
     });
+  });
+
+  it('lists a W9 on file with no signed date', () => {
+    const documents = [{ type: 'w9' as const, current: file({ signedDate: null }), previousVersions: [] }];
+    const toUpload = getDocumentsToUpload(documents, TODAY);
+    expect(toUpload).toEqual({ expired: [], missing: [], missingSignedDate: ['w9'] });
+    expect(hasDocumentsToUpload(toUpload)).toBe(true);
+    expect(hasDocumentsToUpload({ expired: [], missing: [], missingSignedDate: [] })).toBe(false);
   });
 });
 
@@ -281,23 +299,29 @@ describe('describeDocumentsToUpload', () => {
   const SECTIONS = 'Bids';
 
   it('says what has expired', () => {
-    expect(describeDocumentsToUpload({ expired: ['generalLiability', 'workersComp'], missing: [] }, SECTIONS)).toBe(
+    expect(describeDocumentsToUpload({ expired: ['generalLiability', 'workersComp'], missing: [], missingSignedDate: [] }, SECTIONS)).toBe(
       "Your General Liability and Workers' Comp have expired. Upload General Liability and Workers' Comp to open Bids.",
     );
   });
 
   it('says what is missing', () => {
-    expect(describeDocumentsToUpload({ expired: [], missing: ['masterSubcontractAgreement'] }, SECTIONS)).toBe(
+    expect(describeDocumentsToUpload({ expired: [], missing: ['masterSubcontractAgreement'], missingSignedDate: [] }, SECTIONS)).toBe(
       'Your Master Subcontract Agreement is missing. Upload Master Subcontract Agreement to open Bids.',
     );
   });
 
   it('lists both, uploading in display order', () => {
     expect(
-      describeDocumentsToUpload({ expired: ['workersComp'], missing: ['w9', 'masterSubcontractAgreement'] }, SECTIONS),
+      describeDocumentsToUpload({ expired: ['workersComp'], missing: ['w9', 'masterSubcontractAgreement'], missingSignedDate: [] }, SECTIONS),
     ).toBe(
       "Your Workers' Comp has expired and your W9 and Master Subcontract Agreement are missing. " +
         "Upload W9, Workers' Comp and Master Subcontract Agreement to open Bids.",
+    );
+  });
+
+  it('says what has no signed date', () => {
+    expect(describeDocumentsToUpload({ expired: [], missing: [], missingSignedDate: ['w9'] }, SECTIONS)).toBe(
+      'Your W9 has no signed date. Upload W9 to open Bids.',
     );
   });
 });
