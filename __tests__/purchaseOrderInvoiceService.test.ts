@@ -34,7 +34,7 @@ function createdResponse(overrides: Record<string, unknown> = {}) {
     success: true,
     message: 'Invoice created successfully',
     invoice: {
-      status: 'Draft',
+      status: 'Created',
       dueDate: '2026-12-19',
       vendorInvoiceNumber: 'INV-0017655',
       invoiceNumber: 'BR-000027390',
@@ -71,17 +71,37 @@ describe('parseInvoiceAmount', () => {
   });
 });
 
+/** More than any test invoice, so only the cap tests run into it. */
+const PLENTY = 1_000_000;
+const create = (input: NewPurchaseOrderInvoice, remainingAmount = PLENTY) =>
+  createPurchaseOrderInvoice(ACCOUNT_ID, input, remainingAmount);
+
 describe('createPurchaseOrderInvoice', () => {
+  it('refuses an amount over what is left to invoice on the PO, without calling the API', async () => {
+    await expect(create(newInvoice({ amount: '150' }), 100)).rejects.toThrow(
+      'Invoice amount cannot exceed the remaining PO amount of $100.00.',
+    );
+    await expect(create(newInvoice({ amount: '1' }), 0)).rejects.toThrow(
+      'There is no amount left to invoice on this purchase order.',
+    );
+    expect(mockedAxiosRequest).not.toHaveBeenCalled();
+  });
+
+  it('accepts an amount equal to what is left to invoice', async () => {
+    respondWith(createdResponse());
+    await expect(create(newInvoice({ amount: '100' }), 100)).resolves.toMatchObject({ status: 'Created' });
+  });
+
   it('POSTs the invoice to bookkeeping/invoice/create and returns it as created', async () => {
     respondWith(createdResponse());
 
     await expect(
-      createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice({ amount: '1,250.50', vendorInvoiceNumber: '  INV-0017655 ' })),
+      create(newInvoice({ amount: '1,250.50', vendorInvoiceNumber: '  INV-0017655 ' })),
     ).resolves.toEqual({
       id: 'a0nQL00000GkUl3YAF',
       invoiceNumber: 'BR-000027390',
       vendorInvoiceNumber: 'INV-0017655',
-      status: 'Draft',
+      status: 'Created',
       dueDate: '2026-12-19',
     });
     expect(mockedAxiosRequest).toHaveBeenCalledTimes(1);
@@ -89,7 +109,7 @@ describe('createPurchaseOrderInvoice', () => {
       expect.objectContaining({
         method: 'post',
         url: expect.stringMatching(/\/services\/apexrest\/bookkeeping\/invoice\/create\/$/),
-        // No notes and no status: the API creates it as Draft.
+        // No notes and no status: the API creates it as Created.
         data: {
           jobPurchaseOrderId: PO_ID,
           accountId: ACCOUNT_ID,
@@ -102,28 +122,28 @@ describe('createPurchaseOrderInvoice', () => {
     );
   });
 
-  it('falls back to what was sent, as a Draft, when the API returns no invoice', async () => {
+  it('falls back to what was sent, as Created, when the API returns no invoice', async () => {
     respondWith({ success: true, message: 'Invoice created successfully' });
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice())).resolves.toEqual({
+    await expect(create(newInvoice())).resolves.toEqual({
       id: '',
       invoiceNumber: '',
       vendorInvoiceNumber: 'INV-0017655',
-      status: 'Draft',
+      status: 'Created',
       dueDate: '2026-12-19',
     });
   });
 
   it('refuses a bad amount, a missing vendor invoice number or due date, or a past due date, without calling the API', async () => {
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice({ amount: '0' }))).rejects.toThrow(
+    await expect(create(newInvoice({ amount: '0' }))).rejects.toThrow(
       'Please enter an amount greater than 0',
     );
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice({ vendorInvoiceNumber: '  ' }))).rejects.toThrow(
+    await expect(create(newInvoice({ vendorInvoiceNumber: '  ' }))).rejects.toThrow(
       'Please enter the vendor invoice number.',
     );
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice({ dueDate: '' }))).rejects.toThrow(
+    await expect(create(newInvoice({ dueDate: '' }))).rejects.toThrow(
       'Please select a due date.',
     );
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice({ dueDate: '2026-10-14' }))).rejects.toThrow(
+    await expect(create(newInvoice({ dueDate: '2026-10-14' }))).rejects.toThrow(
       'The due date cannot be in the past.',
     );
     expect(mockedAxiosRequest).not.toHaveBeenCalled();
@@ -132,17 +152,17 @@ describe('createPurchaseOrderInvoice', () => {
   it('accepts a due date of today', async () => {
     respondWith(createdResponse({ dueDate: '2026-10-15' }));
 
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice({ dueDate: '2026-10-15' }))).resolves.toMatchObject({
+    await expect(create(newInvoice({ dueDate: '2026-10-15' }))).resolves.toMatchObject({
       dueDate: '2026-10-15',
     });
   });
 
   it("throws the API's message when the invoice isn't created", async () => {
     respondWith({ success: false, message: 'Purchase order not found.' });
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice())).rejects.toThrow('Purchase order not found.');
+    await expect(create(newInvoice())).rejects.toThrow('Purchase order not found.');
 
     respondWith({ success: false });
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice())).rejects.toThrow(
+    await expect(create(newInvoice())).rejects.toThrow(
       'Unable to create the invoice. Please try again.',
     );
   });
@@ -158,12 +178,12 @@ describe('createPurchaseOrderInvoice', () => {
         data: { success: false, message: 'Vendor invoice number already exists.' },
       }),
     );
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice())).rejects.toThrow(
+    await expect(create(newInvoice())).rejects.toThrow(
       'Vendor invoice number already exists.',
     );
 
     mockedAxiosRequest.mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK', config));
-    await expect(createPurchaseOrderInvoice(ACCOUNT_ID, newInvoice())).rejects.toThrow(
+    await expect(create(newInvoice())).rejects.toThrow(
       'Unable to reach the server. Check your connection and try again.',
     );
   });

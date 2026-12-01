@@ -7,6 +7,7 @@ import { AuthHeader } from '../components/AuthHeader';
 import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
 import { AuthScreenLayout } from '../components/AuthScreenLayout';
 import { LoginInput } from '../components/LoginInput';
+import { SelectInput } from '../components/SelectInput';
 import { RegistrationProgress } from '../components/RegistrationProgress';
 import { SecurityInfo } from '../components/SecurityInfo';
 import { UserIcon } from '../assets/icons';
@@ -14,6 +15,8 @@ import { fontFamily, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
 import { checkExistingEmail } from '../services/checkExistingEmailService';
 import { findMissingRequiredField, isValidEmail } from '../utils/formValidation';
+import { isValidZipCode } from '../utils/address';
+import { US_STATE_CODES, formatUsStateOption } from '../constants/usStates';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'RegisterSubcontractor'>;
 
@@ -24,7 +27,10 @@ export function RegisterSubcontractorScreen({ navigation }: Props): React.JSX.El
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [homeAddress, setHomeAddress] = useState('');
+  const [homeStreetAddress, setHomeStreetAddress] = useState('');
+  const [homeCity, setHomeCity] = useState('');
+  const [homeState, setHomeState] = useState('');
+  const [homeZipCode, setHomeZipCode] = useState('');
   const [isCheckingEmail, setIsCheckingEmail] = useState(false);
 
   const handleContinue = async (): Promise<void> => {
@@ -33,7 +39,14 @@ export function RegisterSubcontractorScreen({ navigation }: Props): React.JSX.El
       { value: lastName, title: 'Missing last name', message: 'Please enter your last name.' },
       { value: phone, title: 'Missing phone number', message: 'Please enter your phone number.' },
       { value: email, title: 'Missing email', message: 'Please enter your email address.' },
-      { value: homeAddress, title: 'Missing address', message: 'Please enter your home address.' },
+      {
+        value: homeStreetAddress,
+        title: 'Missing home street address',
+        message: 'Please enter your home street address.',
+      },
+      { value: homeCity, title: 'Missing city', message: 'Please enter the city.' },
+      { value: homeState, title: 'Missing state', message: 'Please select the state.' },
+      { value: homeZipCode, title: 'Missing zip code', message: 'Please enter the zip code.' },
     ]);
     if (missingField) {
       Alert.alert(missingField.title, missingField.message);
@@ -43,13 +56,20 @@ export function RegisterSubcontractorScreen({ navigation }: Props): React.JSX.El
       Alert.alert('Invalid email', 'Please enter a valid email address.');
       return;
     }
+    if (!isValidZipCode(homeZipCode)) {
+      Alert.alert('Invalid zip code', 'Please enter a valid 5-digit zip code.');
+      return;
+    }
 
     const identity = {
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       phone: phone.trim(),
       email: email.trim(),
-      homeAddress: homeAddress.trim(),
+      homeStreetAddress: homeStreetAddress.trim(),
+      homeCity: homeCity.trim(),
+      homeState,
+      homeZipCode: homeZipCode.trim(),
     };
 
     setIsCheckingEmail(true);
@@ -118,11 +138,37 @@ export function RegisterSubcontractorScreen({ navigation }: Props): React.JSX.El
         />
 
         <LoginInput
-          label="Home Address"
-          placeholder="Enter address"
-          value={homeAddress}
-          onChangeText={setHomeAddress}
+          label="Home Street Address"
+          placeholder="Enter home street address"
+          value={homeStreetAddress}
+          onChangeText={setHomeStreetAddress}
           autoCapitalize="words"
+        />
+
+        <LoginInput
+          label="City"
+          placeholder="Enter city"
+          value={homeCity}
+          onChangeText={setHomeCity}
+          autoCapitalize="words"
+        />
+
+        <SelectInput
+          label="State"
+          placeholder="Select state"
+          value={homeState}
+          options={US_STATE_CODES}
+          formatOption={formatUsStateOption}
+          onSelect={setHomeState}
+        />
+
+        <LoginInput
+          label="Zip Code"
+          placeholder="Enter zip code"
+          value={homeZipCode}
+          onChangeText={(text) => setHomeZipCode(text.replace(/\D/g, ''))}
+          keyboardType="number-pad"
+          maxLength={5}
         />
 
         <AuthPrimaryButton

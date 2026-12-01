@@ -3,7 +3,7 @@ import { AccountListResult } from '../types/list';
 import { InvoiceApiRecord, InvoicesApiResponse, InvoicesView } from '../types';
 import { Invoice } from '../types/invoice';
 import { PurchaseOrderLedgerEntry } from '../types/purchaseOrder';
-import { toNumber } from '../utils/toNumber';
+import { optionalBalanceDue, toNumber } from '../utils/toNumber';
 import { salesforceGet } from './salesforceClient';
 
 /** Maps one invoice (bookkeeping record) from the API to the app's Invoice. */
@@ -18,6 +18,7 @@ function toInvoice(record: InvoiceApiRecord, index: number): Invoice {
     status: record.status?.trim() ?? '',
     // `project` is usually null; the job it's related to names the project then.
     projectName: (typeof record.project === 'string' && record.project.trim()) || record.relatedToJobName?.trim() || '',
+    ...optionalBalanceDue(record.balanceDue),
   };
 }
 
@@ -42,6 +43,7 @@ export async function fetchPurchaseOrderInvoices(accountId: string, poId: string
         status: invoice.status,
         amount: invoice.amount ?? 0,
         projectName: invoice.projectName,
+        ...optionalBalanceDue(invoice.balanceDue),
       };
     });
 }

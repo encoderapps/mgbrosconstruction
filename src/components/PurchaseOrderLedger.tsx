@@ -5,7 +5,7 @@ import { EMPTY_VALUE } from '../constants/display';
 import { fontFamily, radius, toneColors, welcomeColors } from '../theme';
 import { PurchaseOrderDetail, PurchaseOrderLedgerEntry } from '../types/purchaseOrder';
 import { formatCurrency } from '../utils/formatCurrency';
-import { calculatePurchaseOrderTotals } from '../utils/purchaseOrderLedger';
+import { calculatePurchaseOrderTotals, invoiceBalanceDue } from '../utils/purchaseOrderLedger';
 import { statusTone } from '../utils/purchaseOrderStatus';
 import { DataTable, DataTableColumn } from './DataTable';
 
@@ -60,7 +60,8 @@ function ledgerColumns(nameLabel: string, onOpen: (entry: PurchaseOrderLedgerEnt
 
 /**
  * The invoice table: invoice number (opens it, when onOpen is given), vendor
- * invoice number, amount, status and project (the invoice's own, else the PO's).
+ * invoice number, status, amount, balance due and project (the invoice's own,
+ * else the PO's). Wider than a phone, it scrolls sideways.
  */
 function invoiceColumns(
   poProject: string,
@@ -78,10 +79,10 @@ function invoiceColumns(
     {
       key: 'vendorInvoiceNumber',
       label: 'Vendor Invoice Number',
-      width: 124,
-      grow: true,
+      width: 126,
       getValue: (invoice) => invoice.vendorInvoiceNumber ?? '',
     },
+    { key: 'status', label: 'Status', width: 78, getValue: (invoice) => invoice.status, getColor: statusColor },
     {
       key: 'amount',
       label: 'Amount',
@@ -89,7 +90,16 @@ function invoiceColumns(
       align: 'right',
       getValue: (invoice) => formatCurrency(invoice.amount, true),
     },
-    { key: 'status', label: 'Status', width: 80, getValue: (invoice) => invoice.status, getColor: statusColor },
+    {
+      key: 'balanceDue',
+      label: 'Balance Due',
+      width: 92,
+      align: 'right',
+      getValue: (invoice) => {
+        const balance = invoiceBalanceDue(invoice);
+        return balance === null ? EMPTY_VALUE : formatCurrency(balance, true);
+      },
+    },
     {
       key: 'projectName',
       label: 'Project',
@@ -104,8 +114,9 @@ const withIndex = (entries: PurchaseOrderLedgerEntry[]): LedgerRow[] =>
 
 /**
  * A signed PO's money trail, as on the signed review screen: PO amount and
- * its change orders, the running total and its invoices, the balance due, and
- * a link to the PO document.
+ * its change orders, the total PO amount (with approved change orders) and its
+ * invoices, how much has been invoiced and how much is left to invoice, and a
+ * link to the PO document.
  */
 export function PurchaseOrderLedger({
   purchaseOrder,
@@ -140,7 +151,12 @@ export function PurchaseOrderLedger({
         onRetry={onRetry}
       />
 
-      <AmountRow label="Total Amount" amount={totals.totalAmount} actionLabel="Add Invoice" onAction={onAddInvoice} />
+      <AmountRow
+        label="Total PO Amount (incl. approved change orders)"
+        amount={totals.totalAmount}
+        actionLabel="Add Invoice"
+        onAction={onAddInvoice}
+      />
       <DataTable
         columns={invoiceColumns(purchaseOrder.project, onOpenInvoice)}
         rows={withIndex(purchaseOrder.invoices ?? [])}
@@ -151,7 +167,9 @@ export function PurchaseOrderLedger({
         onRetry={onRetry}
       />
 
-      <AmountRow label="Balance Due" amount={totals.balanceDue} />
+      <AmountRow label="Total Invoiced" amount={totals.totalInvoiced} />
+      <AmountRow label="Remaining Amount to Invoice" amount={totals.remainingAmount} />
+      <AmountRow label="Total Balance Due" amount={totals.totalBalanceDue} />
 
       <Pressable
         onPress={onOpenDocument}

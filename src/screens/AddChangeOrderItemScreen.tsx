@@ -108,7 +108,7 @@ export function AddChangeOrderItemScreen({ navigation, route }: Props): React.JS
             <ChevronRightIcon size={18} color={welcomeColors.textPrimary} />
           </Pressable>
           <Text style={styles.title} accessibilityRole="header">
-            Add Line Item
+            +
           </Text>
           <Text style={styles.subtitle}>{changeOrder.name}</Text>
         </View>

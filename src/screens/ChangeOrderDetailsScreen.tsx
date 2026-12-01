@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthCard } from '../components/AuthCard';
@@ -9,15 +9,17 @@ import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
 import { ChangeOrderHeaderCard } from '../components/ChangeOrderHeaderCard';
 import { ChangeOrderItemsCard } from '../components/ChangeOrderItemsCard';
 import { ChangeOrderSummaryCard } from '../components/ChangeOrderSummaryCard';
+import { FullHeightPdf } from '../components/FullHeightPdf';
 import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoadStateMessage } from '../components/LoadStateMessage';
 import { OutlineButton } from '../components/OutlineButton';
 import { SignatureOnFileCard } from '../components/SignatureOnFileCard';
-import { CheckCircleIcon } from '../assets/icons';
+import { CheckCircleIcon, DocumentIcon } from '../assets/icons';
 import { fontFamily, toneColors, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
 import { ChangeOrderScreenData, useChangeOrderDetail } from '../hooks/useChangeOrderDetail';
+import { usePdfFile } from '../hooks/usePdfFile';
 import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn';
 import { ChangeOrderDetail } from '../types/changeOrder';
 import { changeOrderStage, toChangeOrderSummary } from '../utils/changeOrder';
@@ -35,6 +37,10 @@ export function ChangeOrderDetailsScreen({ navigation, route }: Props): React.JS
   const { data, status, reload, refresh } = useChangeOrderDetail(poId, summary);
   // Back from Add Line Item or signing: show the change order as the backend has it now.
   useRefreshOnReturn(refresh);
+  // A signed change order's PDF from the API: a link, which shows it underneath when tapped.
+  const [isPdfOpen, setIsPdfOpen] = useState(false);
+  // Only written to a file once it's opened.
+  const signedPdf = usePdfFile(summary.name, isPdfOpen ? data?.signedPdfBase64 ?? null : null);
 
   const renderAction = (changeOrder: ChangeOrderDetail): React.JSX.Element => {
     const latestSummary = toChangeOrderSummary(changeOrder);
@@ -100,6 +106,29 @@ export function ChangeOrderDetailsScreen({ navigation, route }: Props): React.JS
       {/* CO Details (the PO's line items and the change order's notes) is hidden for now, whatever the status. */}
       {/* <ChangeOrderDetailsCard purchaseOrderLineItems={purchaseOrderLineItems} notes={changeOrder.notes} /> */}
       {renderAction(changeOrder)}
+      {!!data?.signedPdfBase64 && (
+        <Pressable
+          onPress={() => setIsPdfOpen((open) => !open)}
+          style={({ pressed }) => [styles.documentRow, pressed && styles.pressed]}
+          accessibilityRole="link"
+          accessibilityState={{ expanded: isPdfOpen }}
+          accessibilityLabel={`${isPdfOpen ? 'Hide' : 'Open'} signed change order ${changeOrder.name}`}
+        >
+          <DocumentIcon size={14} color={welcomeColors.link} />
+          <Text style={styles.documentText} numberOfLines={1}>
+            {isPdfOpen ? 'Hide' : 'View'} Signed Change Order - {changeOrder.name}
+          </Text>
+        </Pressable>
+      )}
+      {!!data?.signedPdfBase64 && isPdfOpen && (
+        <FullHeightPdf
+          path={signedPdf.path}
+          hasError={signedPdf.hasError}
+          onError={signedPdf.setError}
+          onRetry={signedPdf.retry}
+          errorMessage="Unable to display the change order."
+        />
+      )}
     </>
   );
 
@@ -170,6 +199,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  // Same as the PO's document link.
+  documentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 4,
+  },
+  documentText: {
+    flex: 1,
+    fontFamily: fontFamily.medium,
+    fontWeight: '500',
+    fontSize: 13,
+    color: welcomeColors.link,
+  },
+  pressed: {
+    opacity: 0.85,
   },
   signedText: {
     flex: 1,

@@ -3,7 +3,10 @@ export interface RegistrationData {
   lastName: string;
   phone: string;
   email: string;
-  homeAddress: string;
+  homeStreetAddress: string;
+  homeCity: string;
+  homeState: string;
+  homeZipCode: string;
 
   companyName: string;
   companyStreetAddress: string;

@@ -1,5 +1,11 @@
-/** A new invoice is always created as a Draft. */
-export const NEW_INVOICE_STATUS = 'Draft';
+/**
+ * An invoice's status: Created when it's added, then Partially Paid and Paid
+ * as it's paid. Salesforce sets it; the app never changes it.
+ */
+export const INVOICE_STATUSES = ['Created', 'Partially Paid', 'Paid'] as const;
+
+/** A new invoice is always created as Created. */
+export const NEW_INVOICE_STATUS = INVOICE_STATUSES[0];
 
 /** What the Add Invoice form sends for a signed purchase order. */
 export interface NewPurchaseOrderInvoice {

@@ -312,6 +312,66 @@ describe('fetchPurchaseOrderDetail', () => {
     });
   });
 
+  it('maps the signed change order files of both kinds, skipping any without a PDF', async () => {
+    mockedGet.mockResolvedValue({
+      success: true,
+      purchaseOrder: {
+        id: 'a6bQL000001ocKrYAI',
+        name: 'J-PO#0000006',
+        status: 'Signed',
+        signedMyJobChangeOrderFiles: [
+          {
+            signedDate: '2026-11-30',
+            fileName: 'Signed_CO_J-CO_0000029_Anderson_Builders_LLC.pdf',
+            // Line breaks inside the base64 are dropped.
+            pdfBase64Data: 'JVBERi0x\nLjcK',
+            bkFileId: 'a61QL000008Nw1tYAC',
+          },
+          { signedDate: '2026-11-30', fileName: 'Signed_CO_J-CO_0000030.pdf', pdfBase64Data: null },
+        ],
+        signedJobChangeOrderFiles: [
+          { signedDate: null, fileName: 'Signed_CO_Job-CO_0000031.pdf', pdfBase64Data: 'data:application/pdf;base64,JVBERi0y' },
+        ],
+      },
+    });
+
+    const detail = await fetchPurchaseOrderDetail('001ACCOUNT', 'a6bQL000001ocKrYAI');
+
+    expect(detail.signedChangeOrderFiles).toEqual([
+      { fileName: 'Signed_CO_J-CO_0000029_Anderson_Builders_LLC.pdf', signedDate: '2026-11-30', pdfBase64: 'JVBERi0xLjcK' },
+      { fileName: 'Signed_CO_Job-CO_0000031.pdf', signedDate: null, pdfBase64: 'JVBERi0y' },
+    ]);
+  });
+
+  it("never shows the registration signature's date as the PO's signing date", async () => {
+    const purchaseOrder = {
+      id: 'a1w2',
+      name: 'Job-PO#0001143',
+      status: 'Signed',
+      subcontractorFullName: 'Sachin Ramesh Tendulkar',
+      signatureBase64Data: 'iVBORw0KGgoSIG',
+      // The registration signature's date, the same on every PO.
+      signedDate: '2026-10-14',
+      vendorSigned: true,
+      vendorSignedDate: null,
+    };
+
+    mockedGet.mockResolvedValue({ success: true, purchaseOrder });
+    expect((await fetchPurchaseOrderDetail('001ACCOUNT', 'a1w2')).signedDate).toBeNull();
+
+    mockedGet.mockResolvedValue({
+      success: true,
+      purchaseOrder: {
+        ...purchaseOrder,
+        signedPurchaseOrderFiles: [
+          { signedDate: '2026-11-02', pdfBase64Data: 'JVBERi0x' },
+          { signedDate: '2026-11-20', pdfBase64Data: 'JVBERi0y' },
+        ],
+      },
+    });
+    expect((await fetchPurchaseOrderDetail('001ACCOUNT', 'a1w2')).signedDate).toBe('2026-11-20');
+  });
+
   it('has no signature on file when the API sends none', async () => {
     mockedGet.mockResolvedValue({
       success: true,

@@ -29,9 +29,9 @@ export function BidLineItemsCard({ lineItems, total, editable, onAddPress }: Bid
             hitSlop={8}
             style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
             accessibilityRole="button"
+            accessibilityLabel="Add Line Item"
           >
-            <PlusIcon size={12} color={welcomeColors.accent} />
-            <Text style={styles.addText}>Add Line Item</Text>
+            <PlusIcon size={18} color={welcomeColors.accent} />
           </Pressable>
         )}
       </View>
@@ -88,15 +88,7 @@ const styles = StyleSheet.create({
     color: welcomeColors.textPrimary,
   },
   addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  addText: {
-    fontFamily: fontFamily.medium,
-    fontWeight: '500',
-    fontSize: 12,
-    color: welcomeColors.loginButton,
+    padding: 2,
   },
   row: {
     flexDirection: 'row',

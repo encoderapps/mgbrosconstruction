@@ -11,7 +11,11 @@ export interface SubcontractorIdentityData {
   lastName: string;
   phone: string;
   email: string;
-  homeAddress: string;
+  homeStreetAddress: string;
+  homeCity: string;
+  /** Two-letter US state code, e.g. "IL". */
+  homeState: string;
+  homeZipCode: string;
 }
 
 export interface SubcontractorCompanyData {
@@ -174,7 +178,10 @@ export type AuthStackParamList = {
   AddComplianceDocument: {
     documentType: ComplianceDocumentType;
     /** The details on file now, to start the form from (each may be null). */
-    current?: Pick<ComplianceDocumentFile, 'taxClassification' | 'taxId' | 'insuranceCompanyName' | 'policyNumber'>;
+    current?: Pick<
+      ComplianceDocumentFile,
+      'taxClassification' | 'taxId' | 'insuranceCompanyName' | 'policyNumber' | 'additionalInsured'
+    >;
   };
   /** Documents → + on the MSA: read and sign the agreement, uploaded as the new MSA. */
   SignMasterSubcontractAgreement: undefined;

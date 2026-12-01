@@ -124,11 +124,18 @@ export function getExpiredDocumentTypes(
 /**
  * Whether a new copy can be added (the + on Documents): General Liability and
  * Workers' Comp always (a new certificate each policy term); a W9 or MSA only
- * while none is on file — it never expires, so once one is on file it can't be
- * replaced.
+ * while none is on file, or the one on file has no signed date — it never
+ * expires, so once a complete one is on file it can't be replaced.
  */
 export function canAddDocument({ type, current }: ComplianceDocument): boolean {
-  return isInsuranceCertificate(type) || !current;
+  return isInsuranceCertificate(type) || !current || !current.signedDate;
+}
+
+/** The W9 / MSA on file without a signed date, in display order (they lock the portal like a missing one). */
+export function getMissingSignedDateTypes(documents: readonly ComplianceDocument[]): ComplianceDocumentType[] {
+  return documents
+    .filter(({ type, current }) => !!current && !isInsuranceCertificate(type) && !current.signedDate)
+    .map(({ type }) => type);
 }
 
 /** The documents with nothing on file (no current copy), in display order. */
@@ -142,17 +149,27 @@ export function joinDocumentLabels(types: readonly ComplianceDocumentType[]): st
   return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}` : labels.join('');
 }
 
-/** The documents that must be uploaded before the rest of the portal opens: expired, or not on file. */
+/** The documents that must be uploaded before the rest of the portal opens: expired, not on file, or (a W9 / MSA) with no signed date. */
 export interface DocumentsToUpload {
   expired: ComplianceDocumentType[];
   missing: ComplianceDocumentType[];
+  missingSignedDate: ComplianceDocumentType[];
+}
+
+/** Whether anything must be uploaded, locking the rest of the portal. */
+export function hasDocumentsToUpload({ expired, missing, missingSignedDate }: DocumentsToUpload): boolean {
+  return expired.length > 0 || missing.length > 0 || missingSignedDate.length > 0;
 }
 
 export function getDocumentsToUpload(
   documents: readonly ComplianceDocument[],
   today: Date = new Date(),
 ): DocumentsToUpload {
-  return { expired: getExpiredDocumentTypes(documents, today), missing: getMissingDocumentTypes(documents) };
+  return {
+    expired: getExpiredDocumentTypes(documents, today),
+    missing: getMissingDocumentTypes(documents),
+    missingSignedDate: getMissingSignedDateTypes(documents),
+  };
 }
 
 /**
@@ -160,12 +177,19 @@ export function getDocumentsToUpload(
  * expired and your Master Subcontract Agreement is missing. Upload General
  * Liability and Master Subcontract Agreement to open Purchase Orders, …".
  */
-export function describeDocumentsToUpload({ expired, missing }: DocumentsToUpload, lockedSections: string): string {
+export function describeDocumentsToUpload(
+  { expired, missing, missingSignedDate }: DocumentsToUpload,
+  lockedSections: string,
+): string {
   const reasons = [
     expired.length > 0 && `${joinDocumentLabels(expired)} ${expired.length === 1 ? 'has' : 'have'} expired`,
     missing.length > 0 && `${joinDocumentLabels(missing)} ${missing.length === 1 ? 'is' : 'are'} missing`,
+    missingSignedDate.length > 0 &&
+      `${joinDocumentLabels(missingSignedDate)} ${missingSignedDate.length === 1 ? 'has' : 'have'} no signed date`,
   ].filter(Boolean);
   // Upload in display order, whichever reason each one has.
-  const toUpload = COMPLIANCE_DOCUMENT_ORDER.filter((type) => expired.includes(type) || missing.includes(type));
+  const toUpload = COMPLIANCE_DOCUMENT_ORDER.filter(
+    (type) => expired.includes(type) || missing.includes(type) || missingSignedDate.includes(type),
+  );
   return `Your ${reasons.join(' and your ')}. Upload ${joinDocumentLabels(toUpload)} to open ${lockedSections}.`;
 }

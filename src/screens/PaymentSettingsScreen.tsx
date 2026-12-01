@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { EMPTY_VALUE } from '../constants/display';
 import { AuthCard } from '../components/AuthCard';
 import { CompanyCard } from '../components/CompanyCard';
 import { DataTable, DataTableColumn } from '../components/DataTable';
@@ -111,7 +112,7 @@ export function PaymentSettingsScreen({ navigation }: Props): React.JSX.Element 
             {[
               ['Bank Name', ach.bankName],
               ['Name of the Account', ach.accountHolderName],
-              ['Type of Account', ach.accountType],
+              ['Type of Account', ach.accountType || EMPTY_VALUE],
               ['Account Number', maskBankNumber(ach.accountNumber)],
               ['Routing Number', maskBankNumber(ach.routingNumber)],
             ].map(([label, value]) => (

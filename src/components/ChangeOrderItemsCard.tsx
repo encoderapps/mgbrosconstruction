@@ -28,7 +28,7 @@ export function ChangeOrderItemsCard({ items, onAddPress }: ChangeOrderItemsCard
             accessibilityRole="button"
           >
             <PlusIcon size={12} color={welcomeColors.loginButton} />
-            <Text style={styles.addText}>Add Line Item</Text>
+            <Text style={styles.addText}> </Text>
           </Pressable>
         )}
       </View>

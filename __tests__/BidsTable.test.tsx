@@ -37,8 +37,11 @@ describe('BidsTable', () => {
     const renderer = await render({ variant: 'preview' });
 
     expect(texts(renderer)).toEqual(
-      expect.arrayContaining(['Bid #', 'Project', 'Total', 'Status', 'BID-2001', 'HVAC Install', '$14,200', 'Submitted']),
+      expect.arrayContaining(['Bid #', 'Total', 'Status', 'BID-2001', '$14,200', 'Submitted']),
     );
+    // No Project column.
+    expect(texts(renderer)).not.toContain('Project');
+    expect(texts(renderer)).not.toContain('HVAC Install');
     expect(renderer.root.findAllByType(StatusPill)).toHaveLength(0);
   });
 
@@ -58,19 +61,7 @@ describe('BidsTable', () => {
       bids: [{ id: 'b3', bidNumber: 'BID-00000001', projectName: '666 Post Street', total: null, status: 'New' }],
     });
 
-    expect(texts(renderer)).toEqual(expect.arrayContaining(['BID-00000001', '666 Post Street', '—', 'New']));
-  });
-
-  it('wraps a long project name onto more lines, keeping other cells on one line', async () => {
-    const longName = '[TEST] 666 Post Street, San Francisco, CA, 94109';
-    const renderer = await render({
-      bids: [{ id: 'b3', bidNumber: 'BID-00000001', projectName: longName, total: null, status: 'New' }],
-    });
-
-    const cellWith = (text: string) =>
-      renderer.root.findAll((node) => node.type === Text && node.props.children === text)[0];
-    expect(cellWith(longName).props.numberOfLines).toBeUndefined();
-    expect(cellWith('BID-00000001').props.numberOfLines).toBe(1);
+    expect(texts(renderer)).toEqual(expect.arrayContaining(['BID-00000001', '—', 'New']));
   });
 
   it('opens a bid when its number is tapped', async () => {

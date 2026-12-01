@@ -20,7 +20,7 @@ export function AchFormGeneratedScreen({ navigation, route }: Props): React.JSX.
 
   const summary: [string, string][] = [
     ['Bank Name', ach.bankName],
-    ['Account Type', ach.accountType],
+    ['Account Type', ach.accountType || EMPTY_VALUE],
     ['Account Number', maskBankNumber(ach.accountNumber)],
     ['Routing Number', maskBankNumber(ach.routingNumber)],
     ['Generated On', ach.generatedAt ? formatDateTime(ach.generatedAt) : EMPTY_VALUE],

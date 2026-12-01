@@ -8,4 +8,6 @@ export interface Invoice {
   status: string;
   /** The project's name, or else the job it's related to. */
   projectName: string;
+  /** What's still unpaid on it; null when the API didn't send it. */
+  balanceDue?: number | null;
 }

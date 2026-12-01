@@ -131,7 +131,8 @@ export async function fetchComplianceDocuments(accountId: string): Promise<Compl
 /** A W9's tax details, or a certificate's insurer and policy. */
 export type ComplianceDocumentDetails =
   | { taxClassification: string; taxId: string }
-  | { insuranceCompanyName: string; policyNumber: string };
+  /** additionalInsured: General Liability only. */
+  | { insuranceCompanyName: string; policyNumber: string; additionalInsured?: boolean };
 
 export interface ComplianceDocumentUpload {
   accountId: string;
@@ -153,10 +154,16 @@ function toUploadDetails(
     return {};
   }
   if ('taxId' in details) {
-    return type === 'w9' ? { taxClassification: details.taxClassification, taxId: details.taxId } : {};
+    return type === 'w9'
+      ? { federalTaxClassification: details.taxClassification, taxIdentificationNumber: details.taxId }
+      : {};
   }
   if (type === 'generalLiability') {
-    return { glInsuranceCompanyName: details.insuranceCompanyName, glPolicyNumber: details.policyNumber };
+    return {
+      glInsuranceCompanyName: details.insuranceCompanyName,
+      glPolicyNumber: details.policyNumber,
+      ...(details.additionalInsured !== undefined && { glAdditionalInsured: details.additionalInsured }),
+    };
   }
   if (type === 'workersComp') {
     return { wcInsuranceCompanyName: details.insuranceCompanyName, wcPolicyNumber: details.policyNumber };

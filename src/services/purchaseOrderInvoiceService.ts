@@ -6,6 +6,7 @@ import {
   NewPurchaseOrderInvoice,
 } from '../types/purchaseOrderInvoice';
 import { isDateOnlyString, todayDateString } from '../utils/dateValidation';
+import { invoiceAmountError } from '../utils/purchaseOrderLedger';
 import { salesforceGet, salesforceSend } from './salesforceClient';
 
 const DEFAULT_ERROR_MESSAGE = 'Unable to create the invoice. Please try again.';
@@ -42,19 +43,25 @@ export function parseInvoiceAmount(value: string): number | null {
 }
 
 /**
- * Creates a Draft invoice on one of the account's signed purchase orders
+ * Creates an invoice (status Created) on one of the account's signed purchase orders
  * (POST /bookkeeping/invoice/create) and returns it as created. Throws an
- * Error with a message fit to show the user if the input isn't valid or the
- * API doesn't create it.
+ * Error with a message fit to show the user if the input isn't valid, the
+ * amount is more than `remainingAmount` (what's left to invoice on the PO,
+ * approved change orders included), or the API doesn't create it.
+ *
+ * The backend must make the same check, under a lock on the PO, since another
+ * invoice may be created between loading the PO and saving this one.
  */
 export async function createPurchaseOrderInvoice(
   accountId: string,
   input: NewPurchaseOrderInvoice,
+  remainingAmount: number,
 ): Promise<CreatedPurchaseOrderInvoice> {
   const amount = parseInvoiceAmount(input.amount);
   const vendorInvoiceNumber = input.vendorInvoiceNumber.trim();
-  if (amount === null) {
-    throw new Error('Please enter an amount greater than 0, e.g. 150 or 150.75.');
+  const amountError = invoiceAmountError(amount, remainingAmount);
+  if (amount === null || amountError) {
+    throw new Error(amountError ?? 'Please enter an amount greater than 0, e.g. 150 or 150.75.');
   }
   if (!vendorInvoiceNumber) {
     throw new Error('Please enter the vendor invoice number.');

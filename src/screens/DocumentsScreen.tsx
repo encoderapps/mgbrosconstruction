@@ -44,6 +44,7 @@ export function DocumentsScreen({ navigation }: Props): React.JSX.Element {
             taxId: current.taxId,
             insuranceCompanyName: current.insuranceCompanyName,
             policyNumber: current.policyNumber,
+            additionalInsured: current.additionalInsured,
           }
         : undefined,
     });

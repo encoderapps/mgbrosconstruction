@@ -29,7 +29,10 @@ const PARAMS: SignedSubcontractorRegistrationParams = {
     lastName: 'Bennett',
     phone: '4805551746',
     email: 'maya@example.com',
-    homeAddress: '7428 Juniper Ridge Road, Phoenix, Arizona',
+    homeStreetAddress: '7428 Juniper Ridge Road',
+    homeCity: 'Phoenix',
+    homeState: 'AZ',
+    homeZipCode: '85001',
   },
   company: {
     company: 'Bennett Mechanical Solutions',

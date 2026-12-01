@@ -6,7 +6,7 @@ import {
   PurchaseOrderInvoiceApiRecord,
 } from '../types';
 import { PurchaseOrderLedgerEntry } from '../types/purchaseOrder';
-import { toNumber } from '../utils/toNumber';
+import { optionalBalanceDue, toNumber } from '../utils/toNumber';
 import { changeOrderSource } from './changeOrderSourceStore';
 import { salesforceSend } from './salesforceClient';
 
@@ -43,6 +43,8 @@ export function toPurchaseOrderInvoice(record: PurchaseOrderInvoiceApiRecord, in
     // invoiceAmount is the invoice's own; totalAmount is now the PO's total (older responses: the invoice's).
     amount: toNumber(record.invoiceAmount ?? record.totalAmount ?? record.amount) ?? 0,
     projectName: record.project?.trim() || record.relatedToJobName?.trim() || '',
+    // Only when the API sends it (else the ledger works it out from the status).
+    ...optionalBalanceDue(record.balanceDue),
   };
 }
 

@@ -538,9 +538,16 @@ async function embedSignature(doc: PDFDocument, signature?: PurchaseOrderSignatu
   return undefined;
 }
 
-/** MG Bros' signature for the General Contractor line, already signed on every document. */
-async function embedGeneralContractorSignature(doc: PDFDocument): Promise<DrawnSignature> {
-  return { kind: 'image', image: await doc.embedPng(MG_BROS_SIGNATURE_PNG_BASE64) };
+/**
+ * MG Bros' signature for the General Contractor line, already signed on every
+ * document. Its date line shows the vendor's signing date (the same on both
+ * lines), and stays blank until the vendor signs.
+ */
+async function embedGeneralContractorSignature(
+  doc: PDFDocument,
+  vendorSignature?: DrawnSignature,
+): Promise<DrawnSignature> {
+  return { kind: 'image', image: await doc.embedPng(MG_BROS_SIGNATURE_PNG_BASE64), date: vendorSignature?.date };
 }
 
 async function embedFonts(doc: PDFDocument): Promise<PurchaseOrderFonts> {
@@ -588,9 +595,11 @@ export async function buildPurchaseOrderPdfBase64(
   const vendorSignature = await embedSignature(doc, signature);
 
   const writer = new PageWriter(doc, fonts);
+  // Signed: the day it was signed (as on the signature lines); else the PO's date.
   // An unknown date leaves its box empty, like an unfilled form.
+  const headerDate = signature?.date || purchaseOrder.poDate;
   await drawHeader(writer, doc, 'PURCHASE ORDER', [
-    ['Date :', purchaseOrder.poDate ? formatUsDate(purchaseOrder.poDate) : ''],
+    ['Date :', headerDate ? formatUsDate(headerDate) : ''],
     ['Job-PO # :', purchaseOrder.name || EMPTY_VALUE],
   ]);
   drawParties(writer, purchaseOrder.projectAddress, vendor);
@@ -598,7 +607,7 @@ export async function buildPurchaseOrderPdfBase64(
   drawPaymentTerms(writer, purchaseOrder);
   drawSpecialInstructions(writer, purchaseOrder);
   drawStandardTerms(writer);
-  drawAcceptance(writer, 'Purchase Order', await embedGeneralContractorSignature(doc), vendorSignature);
+  drawAcceptance(writer, 'Purchase Order', await embedGeneralContractorSignature(doc, vendorSignature), vendorSignature);
   drawPageNumbers(doc, fonts.regular);
   return doc.saveAsBase64();
 }
@@ -725,7 +734,7 @@ export async function buildChangeOrderPdfBase64(
   drawParties(writer, context.projectAddress, vendor);
   drawChangeOrderItems(writer, changeOrder);
   drawChangeOrderNotes(writer, changeOrder.notes);
-  drawAcceptance(writer, 'Change Order', await embedGeneralContractorSignature(doc), vendorSignature);
+  drawAcceptance(writer, 'Change Order', await embedGeneralContractorSignature(doc, vendorSignature), vendorSignature);
   drawPageNumbers(doc, fonts.regular);
   return doc.saveAsBase64();
 }

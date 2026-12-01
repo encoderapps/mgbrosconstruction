@@ -5,7 +5,8 @@ import { fontFamily, radius, welcomeColors } from '../theme';
 
 type ScreenTitleBarProps = {
   title: string;
-  onBackPress: () => void;
+  /** Shows the back arrow; left out, the bar is just the title (the screen has its own back button). */
+  onBackPress?: () => void;
   /** e.g. while the screen is saving, so its result isn't lost. */
   backDisabled?: boolean;
 };
@@ -14,17 +15,19 @@ type ScreenTitleBarProps = {
 export function ScreenTitleBar({ title, onBackPress, backDisabled = false }: ScreenTitleBarProps): React.JSX.Element {
   return (
     <View style={styles.bar}>
-      <Pressable
-        onPress={onBackPress}
-        disabled={backDisabled}
-        hitSlop={10}
-        style={[styles.backButton, backDisabled && styles.backDisabled]}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        accessibilityState={{ disabled: backDisabled }}
-      >
-        <ArrowLeftIcon size={18} color={welcomeColors.cardBackground} />
-      </Pressable>
+      {onBackPress && (
+        <Pressable
+          onPress={onBackPress}
+          disabled={backDisabled}
+          hitSlop={10}
+          style={[styles.backButton, backDisabled && styles.backDisabled]}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          accessibilityState={{ disabled: backDisabled }}
+        >
+          <ArrowLeftIcon size={18} color={welcomeColors.cardBackground} />
+        </Pressable>
+      )}
       <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>

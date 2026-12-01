@@ -57,7 +57,7 @@ export function BidDetailsScreen({ navigation, route }: Props): React.JSX.Elemen
         </AuthCard>
 
         <AuthCard style={styles.card}>
-          <Text style={styles.label}>Description</Text>
+          <Text style={styles.label}>Notes</Text>
           <Text style={styles.bodyText}>{detail.description || EMPTY_VALUE}</Text>
         </AuthCard>
 
@@ -68,14 +68,13 @@ export function BidDetailsScreen({ navigation, route }: Props): React.JSX.Elemen
           onAddPress={() => navigation.navigate('AddBidLineItem', { bidId, bidNumber: detail.bidNumber })}
         />
 
-        {/*
-          Shown whatever the status: on Yes, Complete the bid's latest status is
-          checked, and only one waiting for a response is changed (else the user is told why).
-        */}
-        <AuthPrimaryButton
-          title="Mark Bid as Complete"
-          onPress={() => navigation.navigate('CompleteBid', { bidId, bidNumber: detail.bidNumber })}
-        />
+        {/* Hidden once the bid is completed (or otherwise closed): there's nothing left to complete. */}
+        {editable && (
+          <AuthPrimaryButton
+            title="Mark Bid as Complete"
+            onPress={() => navigation.navigate('CompleteBid', { bidId, bidNumber: detail.bidNumber })}
+          />
+        )}
       </>
     );
   };

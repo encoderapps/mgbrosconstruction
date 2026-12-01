@@ -90,6 +90,7 @@ describe('buildPurchaseOrderPdfBase64', () => {
       vendorSignature: null,
       signatureOnFile: null,
       signedPdfBase64: null,
+      signedChangeOrderFiles: [],
       opportunityId: null,
       changeOrders: null,
       invoices: null,

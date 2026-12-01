@@ -1,12 +1,16 @@
-/** Salesforce saves every ACH account as a "Bank Account". */
-export type AchAccountType = 'Bank Account';
+/** The account types the ACH form offers. */
+export type AchAccountType = 'Checking' | 'Savings';
 
 /** The subcontractor's bank account for ACH payments. */
 export interface AchInfo {
   bankName: string;
   /** Name on the account: the company's name. */
   accountHolderName: string;
-  accountType: AchAccountType;
+  /**
+   * Checking or Savings; as Salesforce sends it for details
+   * saved before the choice existed (e.g. "Bank Account"), or '' when it sends none.
+   */
+  accountType: string;
   /** Digits only. */
   accountNumber: string;
   /** 9 digits (an ABA routing number). */
@@ -32,7 +36,10 @@ export interface AchFormPdf {
 }
 
 /** What the ACH Information form sends. */
-export type NewAchInfo = Pick<AchInfo, 'bankName' | 'accountNumber' | 'routingNumber'>;
+export type NewAchInfo = Pick<AchInfo, 'bankName' | 'accountNumber' | 'routingNumber'> & {
+  /** Optional: null when none was chosen. */
+  accountType: AchAccountType | null;
+};
 
 /** One of the account's default payment terms, e.g. 25% · Down Payment. */
 export interface AccountPaymentTerm {
