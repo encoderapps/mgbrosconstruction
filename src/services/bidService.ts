@@ -4,6 +4,9 @@ import {
   BidLineItemApiPayload,
   BidLineItemApiRecord,
   BidLineItemCreateApiResponse,
+  BidLineItemDeleteApiPayload,
+  BidLineItemDeleteApiResponse,
+  BidLineItemUpdateApiPayload,
   BidsApiResponse,
   BidStatusUpdateApiPayload,
   BidStatusUpdateApiResponse,
@@ -23,6 +26,10 @@ export const HOME_BIDS_LIMIT = 5;
 export const COMPLETED_BID_STATUS = 'Send Request';
 
 const ADD_LINE_ITEM_ERROR_MESSAGE = 'Unable to save the line item. Please try again.';
+
+const UPDATE_LINE_ITEM_ERROR_MESSAGE = 'Unable to update the line item. Please try again.';
+
+const DELETE_LINE_ITEM_ERROR_MESSAGE = 'Unable to delete the line item. Please try again.';
 
 const COMPLETE_ERROR_MESSAGE = 'Unable to complete the bid. Please try again.';
 
@@ -148,6 +155,85 @@ export async function addBidLineItem(_accountId: string, bidId: string, item: Ne
       total: sumBidLineItems([{ amount: loaded.total ?? 0 }, lineItem]),
     });
   }
+  return findBid(bidId);
+}
+
+/** The loaded bid's line items changed by `change`, with the total moved by the difference. */
+function updateLoadedLineItems(bidId: string, change: (lineItems: BidLineItem[]) => BidLineItem[]): void {
+  const loaded = loadedBidsById.get(bidId);
+  if (!loaded) {
+    return;
+  }
+  const lineItems = change(loaded.lineItems);
+  const difference = sumBidLineItems(lineItems) - sumBidLineItems(loaded.lineItems);
+  loadedBidsById.set(bidId, {
+    ...loaded,
+    lineItems,
+    total: sumBidLineItems([{ amount: loaded.total ?? 0 }, { amount: difference }]),
+  });
+}
+
+function findEditableLineItem(bidId: string, itemId: string): BidLineItem {
+  const item = findEditableBid(bidId).lineItems.find((lineItem) => lineItem.id === itemId);
+  if (!item) {
+    throw new Error('This line item could not be found.');
+  }
+  return item;
+}
+
+/**
+ * Changes a line item's description and amount on an open bid (PATCH
+ * /bid-items/); returns the updated bid with its total updated. Throws an
+ * Error with a message fit to show the user.
+ */
+export async function updateBidLineItem(
+  _accountId: string,
+  bidId: string,
+  itemId: string,
+  item: NewBidLineItem,
+): Promise<BidDetail> {
+  findEditableLineItem(bidId, itemId);
+  const description = item.description.trim();
+  if (!description) {
+    throw new Error('Please enter a description for this line item.');
+  }
+
+  const payload: BidLineItemUpdateApiPayload = { bidItemId: itemId, itemDescription: description, amount: item.amount };
+  const data = await salesforceSend<BidLineItemCreateApiResponse>(
+    { method: 'patch', url: SALESFORCE_BID_ITEMS_URL, data: payload },
+    UPDATE_LINE_ITEM_ERROR_MESSAGE,
+  );
+  if (!data.success) {
+    throw new Error(data.message || UPDATE_LINE_ITEM_ERROR_MESSAGE);
+  }
+
+  // Until the bids reload, show what was saved: the amount sent (the response's
+  // offerPrice may not be the new amount), the response's description if any.
+  const savedDescription = data.bidItem?.itemDescription?.trim() || description;
+  updateLoadedLineItems(bidId, (lineItems) =>
+    lineItems.map((lineItem) =>
+      lineItem.id === itemId ? { ...lineItem, description: savedDescription, amount: item.amount } : lineItem,
+    ),
+  );
+  return findBid(bidId);
+}
+
+/**
+ * Removes a line item from an open bid (DELETE /bid-items/); returns the
+ * updated bid with its total updated. Throws an Error with a message fit to
+ * show the user.
+ */
+export async function deleteBidLineItem(_accountId: string, bidId: string, itemId: string): Promise<BidDetail> {
+  findEditableLineItem(bidId, itemId);
+  const payload: BidLineItemDeleteApiPayload = { bidItemId: itemId };
+  const data = await salesforceSend<BidLineItemDeleteApiResponse>(
+    { method: 'delete', url: SALESFORCE_BID_ITEMS_URL, data: payload },
+    DELETE_LINE_ITEM_ERROR_MESSAGE,
+  );
+  if (!data.success) {
+    throw new Error(data.message || DELETE_LINE_ITEM_ERROR_MESSAGE);
+  }
+  updateLoadedLineItems(bidId, (lineItems) => lineItems.filter((lineItem) => lineItem.id !== itemId));
   return findBid(bidId);
 }
 

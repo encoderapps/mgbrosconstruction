@@ -9,11 +9,13 @@ import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoginInput } from '../components/LoginInput';
 import { SignatureStylePicker } from '../components/SignatureStylePicker';
-import { BagIcon, CheckCircleIcon, ChevronRightIcon } from '../assets/icons';
+import { ZoomablePdf } from '../components/ZoomablePdf';
+import { ArrowLeftIcon, BagIcon, ChevronRightIcon, DownloadIcon } from '../assets/icons';
 import { SignatureFontId } from '../constants/signatureFonts';
-import { fontFamily, radius, toneColors, welcomeColors } from '../theme';
+import { fontFamily, radius, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
+import { showSaveResult } from '../hooks/useDocumentFileActions';
 import { usePurchaseOrderDetail } from '../hooks/usePurchaseOrderDetail';
 import {
   buildPurchaseOrderPdfBase64,
@@ -21,6 +23,7 @@ import {
   generatePurchaseOrderPdf,
   writePurchaseOrderPdf,
 } from '../services/purchaseOrderPdfService';
+import { saveCachedDocumentToDevice } from '../services/documentFileService';
 import { PurchaseOrderSignature, SignatureOnFile } from '../types/purchaseOrder';
 import { savePurchaseOrderSignature } from '../services/purchaseOrderSignatureStore';
 import { signPurchaseOrder } from '../services/signPurchaseOrderService';
@@ -52,6 +55,7 @@ export function PurchaseOrderSigningScreen({ navigation, route }: Props): React.
   const [pdfPath, setPdfPath] = useState<string | null>(null);
   const [pdfAttempt, setPdfAttempt] = useState(0);
   const [hasPdfError, setHasPdfError] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const isMountedRef = useRef(true);
 
   const signatureName = fullName.trim().replace(/\s+/g, ' ');
@@ -307,24 +311,8 @@ export function PurchaseOrderSigningScreen({ navigation, route }: Props): React.
         </View>
       );
     }
-    // Just signed here, or opened later from a signed PO's document link: both show the signed
-    // state, with the API's signing date (else the one from signing on this device).
-    const isPurchaseOrderSigned = !!signedSignature || isSigned(purchaseOrder.status);
-    const signedOn = purchaseOrder.signedDate ?? signedSignature?.date;
     return (
       <>
-        {isPurchaseOrderSigned && (
-          <View style={styles.successBanner} accessibilityLiveRegion="polite">
-            <CheckCircleIcon size={22} color={toneColors.success.foreground} />
-            <Text style={styles.successTitle}>PO Signed Successfully!</Text>
-            {signedOn && (
-              <View style={styles.signedOn}>
-                <Text style={styles.signedOnLabel}>Signed On</Text>
-                <Text style={styles.signedOnDate}>{formatLongDate(signedOn)}</Text>
-              </View>
-            )}
-          </View>
-        )}
         <FullHeightPdf
           path={pdfPath}
           hasError={hasPdfError}
@@ -337,8 +325,85 @@ export function PurchaseOrderSigningScreen({ navigation, route }: Props): React.
     );
   };
 
-  // One scrolling page: the whole PDF, then the signature section; the scroll
-  // view keeps the name field above the keyboard.
+  const handleDownload = async (): Promise<void> => {
+    if (!pdfPath || !purchaseOrder) {
+      return;
+    }
+    const fileName = signedPurchaseOrderFileName(purchaseOrder.name);
+    setIsDownloading(true);
+    try {
+      showSaveResult(await saveCachedDocumentToDevice(pdfPath, fileName), fileName);
+    } catch (error) {
+      console.error('Unable to save the purchase order:', error);
+      Alert.alert('Unable to save document', error instanceof Error && error.message ? error.message : 'Please try again.');
+    } finally {
+      if (isMountedRef.current) {
+        setIsDownloading(false);
+      }
+    }
+  };
+
+  // Just signed here, or opened later from a signed PO's document link: only the signed PDF, on
+  // its own page like the document viewer (back on the left, download on the right). A fixed
+  // layout, so the PDF viewer owns every scroll and pinch.
+  const isPurchaseOrderSigned = !!signedSignature || (!!purchaseOrder && isSigned(purchaseOrder.status));
+  if (isPurchaseOrderSigned && purchaseOrder) {
+    const canDownload = !!pdfPath && !hasPdfError && !isDownloading;
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <HomeHeader />
+        <View style={styles.viewerContainer}>
+          <View style={styles.viewerTitleRow}>
+            <Pressable onPress={() => navigation.goBack()} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back">
+              <ArrowLeftIcon size={18} color={welcomeColors.accent} />
+            </Pressable>
+            <Text style={styles.viewerTitle} numberOfLines={2}>
+              {purchaseOrder.name}
+            </Text>
+            <Pressable
+              onPress={handleDownload}
+              disabled={!canDownload}
+              hitSlop={8}
+              style={({ pressed }) => [styles.downloadButton, (pressed || !canDownload) && styles.dimmed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Download ${purchaseOrder.name}`}
+              accessibilityState={{ disabled: !canDownload, busy: isDownloading }}
+            >
+              {isDownloading ? (
+                <ActivityIndicator size="small" color={welcomeColors.cardBackground} />
+              ) : (
+                <DownloadIcon size={18} color={welcomeColors.cardBackground} />
+              )}
+            </Pressable>
+          </View>
+          <View style={styles.pdfWrapper}>
+            {hasPdfError ? (
+              <View style={styles.messageBox}>
+                <Text style={styles.messageText}>Unable to display the purchase order.</Text>
+                <Pressable onPress={() => setPdfAttempt((attempt) => attempt + 1)} hitSlop={8} accessibilityRole="button">
+                  <Text style={styles.retryText}>Try again</Text>
+                </Pressable>
+              </View>
+            ) : pdfPath ? (
+              <ZoomablePdf
+                path={pdfPath}
+                style={styles.pdf}
+                onError={(error) => {
+                  console.error('Failed to render the purchase order PDF:', error);
+                  setHasPdfError(true);
+                }}
+              />
+            ) : (
+              <ActivityIndicator color={welcomeColors.accent} />
+            )}
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // Not signed yet: one scrolling page, the whole PDF, then the signature
+  // section; the scroll view keeps the name field above the keyboard.
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <HomeHeader />
@@ -409,39 +474,50 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: welcomeColors.textPrimary,
   },
-  successBanner: {
+  // The signed PDF's own page (as DocumentViewerScreen).
+  viewerContainer: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
+    gap: 12,
+  },
+  viewerTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: welcomeColors.cardBackground,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: welcomeColors.cardBorder,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
   },
-  successTitle: {
+  viewerTitle: {
     flex: 1,
     fontFamily: fontFamily.semiBold,
     fontWeight: '600',
-    fontSize: 15,
-    color: welcomeColors.accent,
-    textAlign: 'center',
-  },
-  signedOn: {
-    alignItems: 'flex-start',
-  },
-  signedOnLabel: {
-    fontFamily: fontFamily.regular,
-    fontWeight: '400',
-    fontSize: 11,
-    color: welcomeColors.textSecondary,
-  },
-  signedOnDate: {
-    fontFamily: fontFamily.medium,
-    fontWeight: '500',
     fontSize: 14,
-    color: welcomeColors.textPrimary,
+    color: welcomeColors.accent,
+  },
+  downloadButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: welcomeColors.loginButton,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dimmed: {
+    opacity: 0.6,
+  },
+  pdfWrapper: {
+    flex: 1,
+    justifyContent: 'center',
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: welcomeColors.cardBorder,
+    backgroundColor: welcomeColors.cardBackground,
+    overflow: 'hidden',
+  },
+  pdf: {
+    flex: 1,
+    width: '100%',
+    backgroundColor: welcomeColors.cardBackground,
   },
   signatureSection: {
     marginTop: 6,

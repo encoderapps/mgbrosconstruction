@@ -17,6 +17,7 @@ import { findMissingRequiredField } from '../utils/formValidation';
 import { startOfToday, validateInsuranceDates } from '../utils/dateValidation';
 import { isPdfFile } from '../utils/fileValidation';
 import { fileToBase64 } from '../utils/fileToBase64';
+import { base64ByteSize, registrationFileSizeError, registrationFilesBytes, REGISTRATION_FILE_HINT } from '../utils/registrationFileLimits';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'WorkersComp'>;
 
@@ -43,8 +44,21 @@ export function WorkersCompScreen({ navigation, route }: Props): React.JSX.Eleme
         Alert.alert('Invalid file', 'Please select a PDF file only.');
         return;
       }
+      // All registration documents go to Salesforce in one request, so each is kept small
+      // (checked before reading it when the picker knows its size, and again after).
+      const otherFilesBytes = registrationFilesBytes([route.params.w9.w9File, route.params.generalLiability.coiFile]);
+      const sizeError = typeof result.size === 'number' ? registrationFileSizeError(result.size, otherFilesBytes) : null;
+      if (sizeError) {
+        Alert.alert('File too large', sizeError);
+        return;
+      }
       setIsUploading(true);
       const base64 = await fileToBase64(result.uri);
+      const readSizeError = registrationFileSizeError(base64ByteSize(base64), otherFilesBytes);
+      if (readSizeError) {
+        Alert.alert('File too large', readSizeError);
+        return;
+      }
       setUploadedWorkersCompCOI({
         uri: result.uri,
         name: result.name ?? 'Workers Comp COI',
@@ -154,6 +168,7 @@ export function WorkersCompScreen({ navigation, route }: Props): React.JSX.Eleme
 
         <View style={styles.uploadSection}>
           <Text style={styles.uploadLabel}>Upload Workers Comp COI</Text>
+          <Text style={styles.uploadHint}>{REGISTRATION_FILE_HINT}</Text>
           <View style={styles.uploadRow}>
             <Pressable style={styles.uploadButton} onPress={handleUploadPress} disabled={isUploading}>
               <UploadIcon size={14} color={welcomeColors.accent} />
@@ -193,6 +208,15 @@ const styles = StyleSheet.create({
   },
   uploadSection: {
     marginBottom: 14,
+  },
+  uploadHint: {
+    fontFamily: fontFamily.regular,
+    fontWeight: '400',
+    fontSize: 10,
+    lineHeight: 14,
+    color: welcomeColors.textSecondary,
+    marginTop: -4,
+    marginBottom: 6,
   },
   uploadLabel: {
     fontFamily: fontFamily.semiBold,

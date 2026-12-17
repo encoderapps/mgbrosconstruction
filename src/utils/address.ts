@@ -53,6 +53,12 @@ function toUsStateCode(value: string): string | null {
   return state?.code ?? null;
 }
 
+/** A US state's full name (e.g. "Colorado") from its code or name, or the value as written when it isn't one. */
+export function toUsStateName(value: string): string {
+  const code = toUsStateCode(value);
+  return (code && US_STATES.find((item) => item.code === code)?.name) || value.trim();
+}
+
 /**
  * Splits a one-line address back into its parts, the reverse of
  * `joinAddressParts([street, city, state, zipCode])`, e.g.
@@ -92,4 +98,32 @@ export function splitAddress(address: string | null | undefined): AddressParts {
 
   const city = parts.length >= 2 ? (parts.pop() ?? '') : '';
   return { street: parts.join(', '), city, state, zipCode };
+}
+
+const US_COUNTRY_NAMES = ['united states', 'united states of america', 'usa', 'us', 'u.s.', 'u.s.a.'];
+
+/**
+ * Splits the profile API's one-line company address, which ends with the
+ * country and may leave out the state, e.g.
+ * "850 Lincoln Street, Denver, 80203, United States".
+ */
+export function splitCompanyAddress(address: string | null | undefined): AddressParts & { country: string } {
+  const parts = (address ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  let country = '';
+  const last = parts[parts.length - 1];
+  const beforeLast = parts[parts.length - 2];
+  // The country: a known name for the US, or any word part right after a zip code.
+  if (
+    last &&
+    parts.length >= 2 &&
+    (US_COUNTRY_NAMES.includes(last.toLowerCase()) ||
+      (!/\d/.test(last) && toUsStateCode(last) === null && !!beforeLast && /\d{5}$/.test(beforeLast)))
+  ) {
+    country = last;
+    parts.pop();
+  }
+  return { ...splitAddress(parts.join(', ')), country };
 }

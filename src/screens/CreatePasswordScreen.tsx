@@ -50,10 +50,13 @@ export function CreatePasswordScreen({ navigation, route }: Props): React.JSX.El
         index: 0,
         routes: [{ name: 'RegistrationComplete' }],
       });
-    } catch {
+    } catch (error) {
+      // The service's message says what went wrong (the API's reason, no connection, files too large).
       Alert.alert(
         'Unable to complete registration',
-        'Something went wrong while submitting your registration. Please try again.',
+        error instanceof Error && error.message
+          ? error.message
+          : 'Something went wrong while submitting your registration. Please try again.',
       );
     } finally {
       setIsSubmitting(false);

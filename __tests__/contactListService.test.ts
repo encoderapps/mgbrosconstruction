@@ -53,7 +53,8 @@ describe('fetchContacts', () => {
         middleName: 'Grace',
         lastName: 'williams',
         suffix: '',
-        address: '456 Industrial Area, Jaipur, Rajasthan',
+        // The one-line address (saved via MailingStreet) wins over the home address.
+        address: '185 N Addison Rd, Wood Dale, IL',
         phone: '3125559876',
         email: 'robert.smith@example.com',
         role: '',
@@ -62,6 +63,14 @@ describe('fetchContacts', () => {
     expect(mockedGet).toHaveBeenCalledWith(expect.stringMatching(/\/services\/apexrest\/getcontact\/\*$/), {
       accountId: ACCOUNT_ID,
     });
+  });
+
+  it('shows the home address when there is no one-line address', async () => {
+    respondWith({ success: true, contacts: [record({ address: null })] });
+
+    const [contact] = await fetchContacts(ACCOUNT_ID);
+
+    expect(contact.address).toBe('456 Industrial Area, Jaipur, Rajasthan');
   });
 
   it('turns missing fields into empty text and builds the address from its parts when needed', async () => {
@@ -74,6 +83,7 @@ describe('fetchContacts', () => {
           middleName: null,
           phone: null,
           homeAddress: null,
+          address: null,
           city: 'Wood Dale',
           state: 'IL',
           postalCode: '60191',

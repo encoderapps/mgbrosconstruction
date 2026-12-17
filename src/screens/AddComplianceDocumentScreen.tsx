@@ -22,7 +22,7 @@ import { ComplianceDocumentDetails, uploadComplianceDocument } from '../services
 import { isInsuranceCertificate } from '../utils/complianceDocument';
 import { findMissingRequiredField } from '../utils/formValidation';
 import { startOfToday, validateInsuranceDates } from '../utils/dateValidation';
-import { isJpegFile, isPdfFile } from '../utils/fileValidation';
+import { isJpegFile, isPdfFile, isPngFile } from '../utils/fileValidation';
 import { fileToBase64 } from '../utils/fileToBase64';
 import { formatTaxIdInput, isValidTaxId } from '../utils/taxId';
 
@@ -30,7 +30,7 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'AddComplianceDocument'>
 
 /**
  * Home → Documents → + on a W9, General Liability, Workers' Comp or Master
- * Subcontract Agreement: upload a new copy (a PDF or a JPG, sent as it is),
+ * Subcontract Agreement: upload a new copy (a PDF, JPG or PNG, sent as it is),
  * which becomes the current copy. A W9 also takes its tax classification and
  * Tax ID, and a certificate its insurer and policy number — each started from
  * what's on file, to keep or change. A W9 or MSA takes the date it was signed
@@ -62,15 +62,15 @@ export function AddComplianceDocumentScreen({ navigation, route }: Props): React
   const handleUploadPress = async (): Promise<void> => {
     try {
       const [result] = await pick({
-        // Images is the narrowest picker filter that includes JPGs; other images are refused below.
+        // Images is the narrowest picker filter that includes JPGs and PNGs; other images are refused below.
         type: [types.pdf, types.images],
       });
-      if (!isPdfFile(result) && !isJpegFile(result)) {
-        Alert.alert('Invalid file', 'Please select a PDF or JPG file.');
+      if (!isPdfFile(result) && !isJpegFile(result) && !isPngFile(result)) {
+        Alert.alert('Invalid file', 'Please select a PDF, JPG, JPEG or PNG file.');
         return;
       }
       setIsPicking(true);
-      // The file's own bytes, PDF or JPG, unchanged.
+      // The file's own bytes, PDF, JPG or PNG, unchanged.
       const base64 = await fileToBase64(result.uri);
       setPickedFile({
         uri: result.uri,
@@ -90,7 +90,7 @@ export function AddComplianceDocumentScreen({ navigation, route }: Props): React
 
   const handleSubmit = async (): Promise<void> => {
     if (!pickedFile) {
-      Alert.alert('File required', `Please upload your ${label} as a PDF or JPG.`);
+      Alert.alert('File required', `Please upload your ${label} as a PDF, JPG, JPEG or PNG.`);
       return;
     }
     const missingField = findMissingRequiredField([
@@ -244,7 +244,7 @@ export function AddComplianceDocumentScreen({ navigation, route }: Props): React
           )}
 
           <View style={styles.uploadSection}>
-            <Text style={styles.uploadLabel}>Upload {label} (PDF or JPG)</Text>
+            <Text style={styles.uploadLabel}>Upload {label} (PDF, JPG, JPEG or PNG)</Text>
             <View style={styles.uploadRow}>
               <Pressable style={styles.uploadButton} onPress={handleUploadPress} disabled={isBusy}>
                 <UploadIcon size={14} color={welcomeColors.accent} />

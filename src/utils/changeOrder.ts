@@ -1,4 +1,5 @@
 import { ChangeOrderDetail, ChangeOrderSignature, ChangeOrderSummary } from '../types/changeOrder';
+import { changeOrderApprovalStatus } from '../services/changeOrderApprovalStore';
 import { isAwaitingSignature, isPendingApproval, isRejected, isSigned } from './purchaseOrderStatus';
 
 export function roundToCents(value: number): number {
@@ -66,16 +67,32 @@ export function isAwaitingApproval(stage: ChangeOrderStage): boolean {
   return stage === 'draft' || stage === 'pendingApproval';
 }
 
+/** "Approved", but not "Not Approved", "Unapproved" or "Pending Approval". */
+export function isApproved(status: string): boolean {
+  return (
+    /\bapproved\b/i.test(status) &&
+    !/\b(?:not|un)\s*approved\b/i.test(status) &&
+    !isPendingApproval(status) &&
+    !isRejected(status)
+  );
+}
+
 /**
- * The workflow stage for a change order's status, as the backend reports it
- * (the backend is the source of truth; a signature is only known once the
- * signing API has confirmed it).
+ * The workflow stage for a change order, as the backend reports it (the
+ * backend is the source of truth; a signature is only known once the signing
+ * API has confirmed it). Requesting approval keeps the status "Draft" and sets
+ * the approval status to "Pending"; once approved the status becomes
+ * "Approved" (ready to sign), then "Signed". The approval status is the one
+ * given, else the one remembered for the change order's id.
  */
 export function changeOrderStage(changeOrder: {
+  id?: string;
   status: string;
+  approvalStatus?: string;
   signature?: ChangeOrderSignature | null;
 }): ChangeOrderStage {
   const { status } = changeOrder;
+  const approvalStatus = changeOrder.approvalStatus?.trim() || changeOrderApprovalStatus(changeOrder.id);
   if (isChangeOrderSigned({ status, signature: changeOrder.signature ?? null })) {
     return 'signed';
   }
@@ -83,11 +100,49 @@ export function changeOrderStage(changeOrder: {
     return 'rejected';
   }
   // Before the pending check, so "Ready for Signature" never reads as waiting.
-  if (isAwaitingSignature(status)) {
+  if (isAwaitingSignature(status) || isApproved(status)) {
     return 'readyForSignature';
   }
   if (isPendingApproval(status)) {
     return 'pendingApproval';
   }
-  return /^\s*draft\s*$/i.test(status) ? 'draft' : 'unknown';
+  if (!/^\s*draft\s*$/i.test(status)) {
+    return 'unknown';
+  }
+  // A Draft: where its approval request (if any) stands.
+  if (isRejected(approvalStatus)) {
+    return 'rejected';
+  }
+  if (isApproved(approvalStatus)) {
+    return 'readyForSignature';
+  }
+  return isPendingApproval(approvalStatus) ? 'pendingApproval' : 'draft';
+}
+
+/** "Job-CO#0000005" → 5; null when the name has no number at its end. */
+function changeOrderSequence(name: string): number | null {
+  const match = /(\d+)\s*$/.exec(name);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * The PO's signed change orders that come before `current`, oldest first, as
+ * its PDF lists them between the PO amount and its own total: for CO#5, the
+ * signed ones among CO#1–CO#4. When either number can't be read, a signed one
+ * still counts (it can't be placed, so it isn't left out).
+ */
+export function previousSignedChangeOrders<Entry extends { id: string; name: string; status: string }>(
+  changeOrders: readonly Entry[],
+  current: { id: string; name: string },
+): Entry[] {
+  const currentNumber = changeOrderSequence(current.name);
+  return changeOrders
+    .filter((entry) => {
+      if (entry.id === current.id || !isSigned(entry.status)) {
+        return false;
+      }
+      const number = changeOrderSequence(entry.name);
+      return currentNumber === null || number === null || number < currentNumber;
+    })
+    .sort((a, b) => (changeOrderSequence(a.name) ?? 0) - (changeOrderSequence(b.name) ?? 0));
 }

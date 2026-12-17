@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PlusIcon } from '../assets/icons';
-import { fontFamily, welcomeColors } from '../theme';
+import { PencilIcon, PlusIcon, TrashIcon } from '../assets/icons';
+import { fontFamily, portalColors, welcomeColors } from '../theme';
 import { BidLineItem } from '../types/bid';
 import { formatCurrency } from '../utils/formatCurrency';
 import { AuthCard } from './AuthCard';
@@ -13,10 +13,25 @@ type BidLineItemsCardProps = {
   editable: boolean;
   /** Shows the Add Line Item button (on an editable bid); left out, the button is hidden. */
   onAddPress?: () => void;
+  /** Shows each item's edit button (on an editable bid). */
+  onEditPress?: (item: BidLineItem) => void;
+  /** Shows each item's delete button (on an editable bid). */
+  onDeletePress?: (item: BidLineItem) => void;
+  /** The item being deleted: its buttons are disabled meanwhile. */
+  deletingItemId?: string | null;
 };
 
-/** Bid Details' line items: # · description · amount, with the bid total underneath. */
-export function BidLineItemsCard({ lineItems, total, editable, onAddPress }: BidLineItemsCardProps): React.JSX.Element {
+/** Bid Details' line items: # · description · amount (· edit · delete), with the bid total underneath. */
+export function BidLineItemsCard({
+  lineItems,
+  total,
+  editable,
+  onAddPress,
+  onEditPress,
+  onDeletePress,
+  deletingItemId = null,
+}: BidLineItemsCardProps): React.JSX.Element {
+  const showActions = editable && (!!onEditPress || !!onDeletePress);
   return (
     <AuthCard style={styles.card}>
       <View style={styles.titleRow}>
@@ -40,14 +55,17 @@ export function BidLineItemsCard({ lineItems, total, editable, onAddPress }: Bid
         <Text style={[styles.headerText, styles.indexColumn]}>#</Text>
         <Text style={[styles.headerText, styles.descriptionColumn]}>Description</Text>
         <Text style={[styles.headerText, styles.amountColumn]}>Amount</Text>
+        {showActions && <View style={styles.actionsColumn} />}
       </View>
 
       {lineItems.length === 0 ? (
         <Text style={styles.emptyText}>No line items yet.</Text>
       ) : (
         lineItems.map((item, index) => {
+          const isDeleting = deletingItemId === item.id;
+          const isBusy = deletingItemId !== null;
           return (
-            <View key={item.id} style={[styles.row, styles.itemRow]}>
+            <View key={item.id} style={[styles.row, styles.itemRow, isDeleting && styles.deleting]}>
               <Text style={[styles.cellText, styles.indexColumn]}>{index + 1}</Text>
               <Text style={[styles.cellText, styles.descriptionColumn]} numberOfLines={2}>
                 {item.description}
@@ -55,6 +73,36 @@ export function BidLineItemsCard({ lineItems, total, editable, onAddPress }: Bid
               <Text style={[styles.cellText, styles.amountColumn]} numberOfLines={1}>
                 {formatCurrency(item.amount, true)}
               </Text>
+              {showActions && (
+                <View style={[styles.actionsColumn, styles.actions]}>
+                  {onEditPress && (
+                    <Pressable
+                      onPress={() => onEditPress(item)}
+                      disabled={isBusy}
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.actionButton, (pressed || isBusy) && styles.pressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit line item ${index + 1}`}
+                      accessibilityState={{ disabled: isBusy }}
+                    >
+                      <PencilIcon size={16} color={welcomeColors.accent} />
+                    </Pressable>
+                  )}
+                  {onDeletePress && (
+                    <Pressable
+                      onPress={() => onDeletePress(item)}
+                      disabled={isBusy}
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.actionButton, (pressed || isBusy) && styles.pressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Delete line item ${index + 1}`}
+                      accessibilityState={{ disabled: isBusy, busy: isDeleting }}
+                    >
+                      <TrashIcon size={16} color={portalColors.danger} />
+                    </Pressable>
+                  )}
+                </View>
+              )}
             </View>
           );
         })
@@ -66,6 +114,7 @@ export function BidLineItemsCard({ lineItems, total, editable, onAddPress }: Bid
         <Text style={[styles.totalValue, styles.amountColumn]} numberOfLines={1} adjustsFontSizeToFit>
           {formatCurrency(total, true)}
         </Text>
+        {showActions && <View style={styles.actionsColumn} />}
       </View>
     </AuthCard>
   );
@@ -116,6 +165,21 @@ const styles = StyleSheet.create({
   },
   amountColumn: {
     width: 92,
+  },
+  // Room for the edit and delete buttons.
+  actionsColumn: {
+    width: 52,
+  },
+  actions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
+  actionButton: {
+    padding: 4,
+  },
+  deleting: {
+    opacity: 0.5,
   },
   headerText: {
     fontFamily: fontFamily.medium,

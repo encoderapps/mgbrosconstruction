@@ -17,18 +17,22 @@ import { useContacts } from '../context/ContactsContext';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 import { createContact, updateContact as updateContactInSalesforce } from '../services/contactService';
-import { isValidZipCode, joinAddressParts, splitAddress } from '../utils/address';
+import { isValidZipCode, joinAddressParts, splitAddress, toUsStateName } from '../utils/address';
 import { findMissingRequiredField, isValidEmail } from '../utils/formValidation';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'AddContact' | 'EditContact'>;
 
-/** Add Contact, or Edit Contact when opened with a contactId (from Contact Details). */
+/**
+ * Add Contact, or Edit Contact when opened with a contactId (from Contact
+ * Details), or Update Profile with isProfile (the user's own contact, from Profile).
+ */
 export function ContactFormScreen({ navigation, route }: Props): React.JSX.Element {
   const { contacts, addContact, updateContact } = useContacts();
-  const { company } = useSubcontractorSession();
+  const { company, setCompany } = useSubcontractorSession();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const editingId = route.params?.contactId;
+  const isProfile = !!(route.params && 'isProfile' in route.params && route.params.isProfile);
   // Read once for the form's initial values; later list changes don't reset the form.
   const [existing] = useState(() => contacts.find((contact) => contact.id === editingId));
   const isEditing = !!editingId;
@@ -77,23 +81,25 @@ export function ContactFormScreen({ navigation, route }: Props): React.JSX.Eleme
       middleName: middleName.trim(),
       lastName: lastName.trim(),
       suffix: suffix.trim(),
-      address: joinAddressParts([street, city, addressState, zipCode]),
+      // One line, as the contact API saves and returns it, e.g. "7 Evergreen Terrace, Denver, Colorado, 80207".
+      address: joinAddressParts([street, city, toUsStateName(addressState), zipCode]),
       phone: phone.trim(),
       email: email.trim(),
     };
 
     setIsSaving(true);
     try {
-      // Suffix isn't accepted by the contact API yet, so it's only kept locally.
       const payload = {
         AccountId: accountId,
         Salutation: contact.salutation,
         FirstName: contact.firstName,
         MiddleName: contact.middleName,
         LastName: contact.lastName,
+        Suffix: contact.suffix,
         Email: contact.email,
         Phone: contact.phone,
-        Address: contact.address,
+        // The contact API saves the whole one-line address in MailingStreet.
+        MailingStreet: contact.address,
       };
       const result = editingId
         ? await updateContactInSalesforce(editingId, payload)
@@ -103,7 +109,21 @@ export function ContactFormScreen({ navigation, route }: Props): React.JSX.Eleme
         return;
       }
       if (editingId) {
-        updateContact(editingId, contact);
+        // What the API says it saved, else what was sent.
+        const saved = {
+          ...contact,
+          phone: result.phone?.trim() ?? contact.phone,
+          email: result.email?.trim() ?? contact.email,
+          address: result.address?.trim() ?? contact.address,
+        };
+        updateContact(editingId, saved);
+        // The user's own contact (from Profile, or found by their login email): Profile finds it
+        // by the session's email and falls back to the session's phone, so keep both in step.
+        const loginEmail = company?.email?.trim().toLowerCase();
+        const isOwnContact = isProfile || (!!loginEmail && existing?.email.trim().toLowerCase() === loginEmail);
+        if (isOwnContact && company) {
+          setCompany({ ...company, email: saved.email || company.email, phone: saved.phone || company.phone });
+        }
       } else if (result.contactId) {
         addContact(result.contactId, contact);
       }
@@ -137,7 +157,7 @@ export function ContactFormScreen({ navigation, route }: Props): React.JSX.Eleme
             >
               <ChevronRightIcon size={18} color={welcomeColors.textPrimary} />
             </Pressable>
-            <Text style={styles.title}>{isEditing ? 'Edit Contact' : 'Add Contact'}</Text>
+            <Text style={styles.title}>{isProfile ? 'Update Profile' : isEditing ? 'Edit Contact' : 'Add Contact'}</Text>
           </View>
           <Text style={styles.companyName}>{company?.name}</Text>
         </View>
@@ -240,7 +260,7 @@ export function ContactFormScreen({ navigation, route }: Props): React.JSX.Eleme
               <Text style={styles.cancelButtonText}>Cancel</Text>
             </Pressable>
             <AuthPrimaryButton
-              title={isSaving ? 'Saving...' : isEditing ? 'Update Contact' : 'Save Contact'}
+              title={isSaving ? 'Saving...' : isProfile ? 'Update Profile' : isEditing ? 'Update Contact' : 'Save Contact'}
               onPress={handleSave}
               disabled={isSaving}
               style={styles.saveButton}

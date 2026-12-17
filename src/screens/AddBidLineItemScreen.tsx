@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthCard } from '../components/AuthCard';
@@ -7,13 +7,12 @@ import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
 import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoginInput } from '../components/LoginInput';
-import { ScreenTitleBar } from '../components/ScreenTitleBar';
 import { ArrowLeftIcon } from '../assets/icons';
 import { fontFamily, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
-import { addBidLineItem } from '../services/bidService';
+import { addBidLineItem, updateBidLineItem } from '../services/bidService';
 import { MAX_CURRENCY_AMOUNT, parseCurrencyInput, sanitizeCurrencyInput } from '../utils/currencyInput';
 import { formatCurrency } from '../utils/formatCurrency';
 
@@ -23,12 +22,20 @@ const DESCRIPTION_MAX_LENGTH = 255;
 /** Room for MAX_CURRENCY_AMOUNT as typed: "99999999.99". */
 const AMOUNT_MAX_LENGTH = 11;
 
-/** "+ Add Line Item" on Bid Details: a description and an amount, saved to the bid. Back on save. */
+/**
+ * "+ Add Line Item" on Bid Details: a description and an amount, saved to the
+ * bid. Opened with a lineItem (its edit button), it edits that item instead.
+ * Back on save.
+ */
 export function AddBidLineItemScreen({ navigation, route }: Props): React.JSX.Element {
-  const { bidId, bidNumber } = route.params;
+  const { bidId, bidNumber, lineItem } = route.params;
+  const isEditing = !!lineItem;
   const accountId = useSubcontractorSession().company?.accountId;
-  const [description, setDescription] = useState('');
-  const [amountText, setAmountText] = useState('');
+  const [description, setDescription] = useState(lineItem?.description ?? '');
+  // Shown as typed, e.g. 25000 → "25000", 250.5 → "250.50".
+  const [amountText, setAmountText] = useState(() =>
+    lineItem ? (Number.isInteger(lineItem.amount) ? String(lineItem.amount) : lineItem.amount.toFixed(2)) : '',
+  );
   const [isSaving, setIsSaving] = useState(false);
   // Leaving mid-save would lose the result (and goBack would then pop Bid Details instead).
   useBlockBackWhile(isSaving);
@@ -53,8 +60,13 @@ export function AddBidLineItemScreen({ navigation, route }: Props): React.JSX.El
 
     setIsSaving(true);
     try {
-      await addBidLineItem(accountId, bidId, { description: description.trim(), amount });
-      // Bid Details reloads when it's shown again, so the new item appears there.
+      const item = { description: description.trim(), amount };
+      if (lineItem) {
+        await updateBidLineItem(accountId, bidId, lineItem.id, item);
+      } else {
+        await addBidLineItem(accountId, bidId, item);
+      }
+      // Bid Details reloads when it's shown again, so the change appears there.
       navigation.goBack();
     } catch (error) {
       setIsSaving(false);
@@ -80,9 +92,9 @@ export function AddBidLineItemScreen({ navigation, route }: Props): React.JSX.El
         </Pressable>
         <AuthCard style={styles.card}>
           <Text style={styles.bidNumber}>{bidNumber}</Text>
-          <View style={styles.titleBar}>
-            <ScreenTitleBar title="Add Line Item" />
-          </View>
+          <Text style={styles.title} accessibilityRole="header">
+            {isEditing ? 'Edit Line Item' : 'Add Line Item'}
+          </Text>
           <LoginInput
             label="Description"
             required
@@ -105,7 +117,7 @@ export function AddBidLineItemScreen({ navigation, route }: Props): React.JSX.El
             editable={!isSaving}
           />
           <AuthPrimaryButton
-            title={isSaving ? 'Saving…' : 'Save Line Item'}
+            title={isSaving ? 'Saving…' : isEditing ? 'Update Line Item' : 'Save Line Item'}
             onPress={handleSave}
             disabled={isSaving}
             style={styles.saveButton}
@@ -149,7 +161,12 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   // Room between the title bar and the first field.
-  titleBar: {
+  // A plain heading, not the filled title bar, so it doesn't read as a button.
+  title: {
+    fontFamily: fontFamily.semiBold,
+    fontWeight: '600',
+    fontSize: 16,
+    color: welcomeColors.textPrimary,
     marginBottom: 16,
   },
   bidNumber: {

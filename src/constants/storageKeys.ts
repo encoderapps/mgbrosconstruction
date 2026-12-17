@@ -6,4 +6,6 @@ export const STORAGE_KEYS = {
   PURCHASE_ORDER_SIGNATURE_PREFIX: 'mg_construction_po_signature_',
   /** Followed by the login email (lower case): the signature made when registering on this device. */
   REGISTRATION_SIGNATURE_PREFIX: 'mg_construction_registration_signature_',
+  /** The approval status of each change order submitted for approval (see changeOrderApprovalStore). */
+  CHANGE_ORDER_APPROVAL_STATUSES: 'mg_construction_change_order_approval_statuses',
 } as const;

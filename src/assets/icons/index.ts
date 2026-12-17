@@ -26,6 +26,7 @@ export * from './CheckIcon';
 export * from './PlusIcon';
 export * from './ArrowLeftIcon';
 export * from './TrashIcon';
+export * from './PencilIcon';
 export * from './InfoIcon';
 export * from './WarningIcon';
 export * from './MoreVerticalIcon';

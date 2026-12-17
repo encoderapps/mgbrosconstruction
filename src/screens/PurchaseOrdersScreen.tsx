@@ -23,8 +23,9 @@ const NO_CHANGE_ORDERS: PurchaseOrderListChangeOrder[] = [];
 
 /**
  * "View All" from the Home screen's Purchase Orders card: the purchase orders
- * and change orders that are Ready for Signature, Signed or Draft, one table
- * per status, a PO and a change order with the same status sharing a table.
+ * and change orders, one table per status in the order Draft, Approval, Ready
+ * for Signature, Signed, a PO and a change order with the same status sharing
+ * a table. Each table shows up to 10 rows and scrolls when it has more.
  * Any other status (New, Signed by both sides, …) isn't shown.
  */
 export function PurchaseOrdersScreen({ navigation }: Props): React.JSX.Element {

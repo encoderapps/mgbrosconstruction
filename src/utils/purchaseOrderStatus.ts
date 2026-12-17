@@ -33,7 +33,7 @@ export function isPartiallyPaid(status: string): boolean {
  * refused, or neither (e.g. Draft, Created).
  */
 export function statusTone(status: string): 'success' | 'warning' | 'danger' | null {
-  if (isSigned(status) || isPaid(status)) {
+  if (isSigned(status) || isPaid(status) || /^\s*approved\s*$/i.test(status)) {
     return 'success';
   }
   if (isRejected(status)) {
@@ -53,42 +53,44 @@ function normaliseStatus(status: string): string {
 }
 
 /**
- * The only statuses with a table on the Purchase Orders screen, in display
- * order. POs with any other status (New, Signed by both sides, …) are left out.
+ * The only tables on the Purchase Orders screen, in display order. Draft, Ready
+ * for Signature and Signed match exactly (ignoring case and spacing), so
+ * "Signed by both sides" isn't "Signed"; Approval takes any status waiting on
+ * or given approval (Pending Approval, Submitted, Approved, …) but not a refusal.
+ * POs with any other status (New, Signed by both sides, …) are left out.
  */
-const STATUS_GROUP_ORDER = ['ready for signature', 'signed', 'draft'];
+const STATUS_GROUPS: readonly { key: string; label: string; matches: (status: string) => boolean }[] = [
+  { key: 'draft', label: 'Draft', matches: (status) => status === 'draft' },
+  {
+    key: 'approval',
+    label: 'Approval',
+    matches: (status) =>
+      (/\bapprov/.test(status) || isPendingApproval(status)) && !/\bnot\s+approved\b/.test(status) && !isRejected(status),
+  },
+  { key: 'ready for signature', label: 'Ready for Signature', matches: (status) => status === 'ready for signature' },
+  { key: 'signed', label: 'Signed', matches: (status) => status === 'signed' },
+];
 
 export interface PurchaseOrderStatusGroup<Order> {
-  /** Unique per group: the normalised status. */
+  /** Unique per group, e.g. "approval". */
   key: string;
-  /** The status as the API spells it (from its first PO). */
+  /** The table's heading, e.g. "Ready for Signature". */
   status: string;
   orders: Order[];
 }
 
 /**
- * Splits POs (and change orders) into one group per shown status: Ready for
- * Signature, then Signed, then Draft. Statuses match ignoring case and spacing, but
- * exactly, so "Signed by both sides" isn't "Signed". POs with any other status
- * (or none) are left out. Each group keeps the POs' original order; statuses
- * with no POs are left out.
+ * Splits POs (and change orders) into one group per table: Draft, then
+ * Approval, then Ready for Signature, then Signed (see STATUS_GROUPS). POs with
+ * any other status (or none) are left out. Each group keeps the POs' original
+ * order; groups with no POs are left out.
  */
 export function groupPurchaseOrdersByStatus<Order extends { status: string }>(
   orders: readonly Order[],
 ): PurchaseOrderStatusGroup<Order>[] {
-  const groups = new Map<string, PurchaseOrderStatusGroup<Order>>();
-  for (const order of orders) {
-    const key = normaliseStatus(order.status);
-    if (!STATUS_GROUP_ORDER.includes(key)) {
-      continue;
-    }
-    const group = groups.get(key);
-    if (group) {
-      group.orders.push(order);
-    } else {
-      groups.set(key, { key, status: order.status.trim(), orders: [order] });
-    }
-  }
-
-  return [...groups.values()].sort((a, b) => STATUS_GROUP_ORDER.indexOf(a.key) - STATUS_GROUP_ORDER.indexOf(b.key));
+  return STATUS_GROUPS.map((group) => ({
+    key: group.key,
+    status: group.label,
+    orders: orders.filter((order) => group.matches(normaliseStatus(order.status))),
+  })).filter((group) => group.orders.length > 0);
 }

@@ -167,8 +167,7 @@ export function PurchaseOrderLedger({
         onRetry={onRetry}
       />
 
-      <AmountRow label="Total Invoiced" amount={totals.totalInvoiced} />
-      <AmountRow label="Remaining Amount to Invoice" amount={totals.remainingAmount} />
+      {/* Total Invoiced and Remaining Amount to Invoice are hidden for now; Add Invoice still checks the remaining amount. */}
       <AmountRow label="Total Balance Due" amount={totals.totalBalanceDue} />
 
       <Pressable

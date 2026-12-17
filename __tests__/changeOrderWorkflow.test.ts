@@ -2,9 +2,11 @@ import {
   NEW_CHANGE_ORDER_STATUS,
   createBlankChangeOrder,
   createChangeOrder,
+  submitChangeOrderForApproval,
 } from '../src/services/changeOrderService';
+import { clearChangeOrderApprovalStatuses } from '../src/services/changeOrderApprovalStore';
 import { salesforceGet, salesforceSend } from '../src/services/salesforceClient';
-import { CreateChangeOrderApiResponse } from '../src/types';
+import { CreateChangeOrderApiResponse, SubmitChangeOrderApprovalApiResponse } from '../src/types';
 import { NewChangeOrder } from '../src/types/changeOrder';
 import { changeOrderKind, changeOrderStage, isAwaitingApproval, toChangeOrderSummary } from '../src/utils/changeOrder';
 import { statusTone } from '../src/utils/purchaseOrderStatus';
@@ -24,6 +26,7 @@ const JOB_ID = '006QL00000iAe7kYAC';
 afterEach(() => {
   mockedGet.mockReset();
   mockedSend.mockReset();
+  clearChangeOrderApprovalStatuses();
 });
 
 describe('changeOrderStage', () => {
@@ -50,6 +53,69 @@ describe('changeOrderStage', () => {
     const signature = { name: 'Jane Doe', imageBase64: 'iVBORw0KGgo=', date: '2026-10-19' };
 
     expect(changeOrderStage({ status: 'Ready for Signature', signature })).toBe('signed');
+  });
+});
+
+describe('approval flow: Draft (approval Pending) → Approved → Signed', () => {
+  const CHANGE_ORDER_ID = 'a6XQL000000dIt72AE';
+
+  it('reads a Draft by its approval status', () => {
+    expect(changeOrderStage({ status: 'Draft', approvalStatus: '' })).toBe('draft');
+    expect(changeOrderStage({ status: 'Draft', approvalStatus: 'Pending' })).toBe('pendingApproval');
+    expect(changeOrderStage({ status: 'Draft', approvalStatus: 'Approved' })).toBe('readyForSignature');
+    expect(changeOrderStage({ status: 'Draft', approvalStatus: 'Rejected' })).toBe('rejected');
+  });
+
+  it('treats an Approved change order as ready to sign', () => {
+    expect(changeOrderStage({ status: 'Approved', approvalStatus: 'Approved' })).toBe('readyForSignature');
+    expect(changeOrderStage({ status: 'Approved' })).toBe('readyForSignature');
+    expect(changeOrderStage({ status: 'Not Approved' })).toBe('unknown');
+    expect(statusTone('Approved')).toBe('success');
+  });
+
+  it('submits for approval and remembers the Draft as pending', async () => {
+    const response: SubmitChangeOrderApprovalApiResponse = {
+      success: true,
+      status: 'Draft',
+      message: 'MyJob Change Order submitted for approval successfully.',
+      changeOrderId: CHANGE_ORDER_ID,
+      approvalStatus: 'Pending',
+    };
+    mockedSend.mockResolvedValueOnce(response);
+
+    expect(changeOrderStage({ id: CHANGE_ORDER_ID, status: 'Draft' })).toBe('draft');
+    const result = await submitChangeOrderForApproval(ACCOUNT_ID, CHANGE_ORDER_ID);
+
+    expect(mockedSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'post',
+        url: expect.stringContaining('/services/apexrest/subcontractor/submitchangeorderapproval'),
+        data: { accountId: ACCOUNT_ID, changeOrderId: CHANGE_ORDER_ID },
+      }),
+      expect.any(String),
+    );
+    expect(result).toEqual({
+      status: 'Draft',
+      approvalStatus: 'Pending',
+      message: 'MyJob Change Order submitted for approval successfully.',
+    });
+    expect(changeOrderStage({ id: CHANGE_ORDER_ID, status: 'Draft' })).toBe('pendingApproval');
+    // The backend moves it on from there.
+    expect(changeOrderStage({ id: CHANGE_ORDER_ID, status: 'Approved' })).toBe('readyForSignature');
+    expect(changeOrderStage({ id: CHANGE_ORDER_ID, status: 'Signed' })).toBe('signed');
+  });
+
+  it("shows the API's message when the submission fails", async () => {
+    const response: SubmitChangeOrderApprovalApiResponse = {
+      success: false,
+      message: 'Change order has no line items.',
+    };
+    mockedSend.mockResolvedValueOnce(response);
+
+    await expect(submitChangeOrderForApproval(ACCOUNT_ID, CHANGE_ORDER_ID)).rejects.toThrow(
+      'Change order has no line items.',
+    );
+    expect(changeOrderStage({ id: CHANGE_ORDER_ID, status: 'Draft' })).toBe('draft');
   });
 });
 

@@ -21,3 +21,9 @@ export const PO_STANDARD_TERMS = [
   '10% hold on all contracts until punch list and inspection are completed. One year warranty from subcontractor for labor and materials are to be a part of all contracts performed by the subcontractor.',
   'This Purchase Order incorporated by reference the Master Subcontract Agreement between MG Bros Construction Inc. and this subcontractor.',
 ] as const;
+
+/** Printed above the signatures on every change order. */
+export const CO_ACKNOWLEDGMENT =
+  'Please return a signed copy of this agreement as your acknowledgment of this change. This Change Order ' +
+  'incorporates by reference the terms and conditions of the original contract and all change orders approved ' +
+  'prior to the acceptance of this change order.';

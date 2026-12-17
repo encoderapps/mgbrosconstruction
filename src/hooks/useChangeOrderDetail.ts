@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { fetchChangeOrderDetail } from '../services/changeOrderService';
+import { fetchPurchaseOrderChangeOrders } from '../services/purchaseOrderChangeOrderService';
 import { fetchPurchaseOrderDetail } from '../services/purchaseOrderDetailService';
 import type { ChangeOrderPdfContext } from '../services/purchaseOrderPdfService';
 import { ChangeOrderDetail, ChangeOrderSummary } from '../types/changeOrder';
 import { PurchaseOrderLineItem, SignatureOnFile } from '../types/purchaseOrder';
+import { previousSignedChangeOrders } from '../utils/changeOrder';
 import { findSignedChangeOrderPdf } from '../utils/signedDocument';
 import { AsyncResource, useAsyncResource } from './useAsyncResource';
 
@@ -12,7 +14,7 @@ export interface ChangeOrderScreenData {
   changeOrder: ChangeOrderDetail;
   /** The purchase order's own line items, shown under CO Details. */
   purchaseOrderLineItems: PurchaseOrderLineItem[];
-  /** The purchase order's number and job address, printed on the signed change order. */
+  /** The purchase order's number, job address, contract amount and other change orders, printed on the change order. */
   purchaseOrder: ChangeOrderPdfContext;
   /** The subcontractor's signature the API has on file (sent with the PO); null when it sends none. */
   signatureOnFile: SignatureOnFile | null;
@@ -27,15 +29,27 @@ export function useChangeOrderDetail(poId: string, summary: ChangeOrderSummary):
   const load = useMemo(
     () =>
       accountId
-        ? async () => {
-            const [changeOrder, purchaseOrder] = await Promise.all([
+        ? async (): Promise<ChangeOrderScreenData> => {
+            const [changeOrder, purchaseOrder, ledger] = await Promise.all([
               fetchChangeOrderDetail(accountId, poId, summary),
               fetchPurchaseOrderDetail(accountId, poId),
+              // The PO's other change orders, for the PDF (the PO detail API doesn't send them).
+              // Best-effort: without them the PDF just lists no earlier change orders.
+              fetchPurchaseOrderChangeOrders(accountId, poId).catch(() => null),
             ]);
             return {
               changeOrder,
               purchaseOrderLineItems: purchaseOrder.lineItems,
-              purchaseOrder: { purchaseOrderName: purchaseOrder.name, projectAddress: purchaseOrder.projectAddress },
+              purchaseOrder: {
+                purchaseOrderName: purchaseOrder.name,
+                projectAddress: purchaseOrder.projectAddress,
+                originalContractAmount: purchaseOrder.totalAmount,
+                // The PO's signed change orders before this one (this one is the change order total).
+                previousChangeOrders: previousSignedChangeOrders(ledger?.changeOrders ?? [], changeOrder).map(
+                  (entry) => ({ name: entry.name, amount: entry.amount }),
+                ),
+                ...(purchaseOrder.signatureOnFile?.name && { vendorContactName: purchaseOrder.signatureOnFile.name }),
+              },
               signatureOnFile: purchaseOrder.signatureOnFile,
               signedPdfBase64: findSignedChangeOrderPdf(purchaseOrder.signedChangeOrderFiles, changeOrder.name),
             };

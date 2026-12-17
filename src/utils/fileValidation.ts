@@ -15,3 +15,8 @@ export function isJpegFile(file: PickedFileMeta): boolean {
   const isJpegExtension = /\.jpe?g$/i.test(file.name ?? '');
   return isJpegMimeType || isJpegExtension;
 }
+
+/** A PNG photo or scan, by its MIME type or extension. */
+export function isPngFile(file: PickedFileMeta): boolean {
+  return file.type === 'image/png' || /\.png$/i.test(file.name ?? '');
+}

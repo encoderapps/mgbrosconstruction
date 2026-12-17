@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { LoadStatus } from '../hooks/useAsyncResource';
 import { PurchaseOrder, PurchaseOrderListChangeOrder } from '../types/purchaseOrder';
+import { changeOrderStage } from '../utils/changeOrder';
 import { formatCurrency } from '../utils/formatCurrency';
 import { DataTable, DataTableColumn } from './DataTable';
 
@@ -8,6 +9,23 @@ import { DataTable, DataTableColumn } from './DataTable';
 export type PurchaseOrderStatusRow =
   | { type: 'PO'; key: string; status: string; order: PurchaseOrder }
   | { type: 'CO'; key: string; status: string; changeOrder: PurchaseOrderListChangeOrder };
+
+/**
+ * The table a change order goes in. The backend keeps one submitted for approval
+ * as "Draft" (its approval status says Pending or Approved), so it goes by its
+ * stage, as on the change order's own screens.
+ */
+function changeOrderTableStatus(changeOrder: PurchaseOrderListChangeOrder): string {
+  const isDraft = /^\s*draft\s*$/i.test(changeOrder.status);
+  const stage = isDraft ? changeOrderStage(changeOrder) : null;
+  if (stage === 'pendingApproval') {
+    return 'Pending Approval';
+  }
+  if (stage === 'readyForSignature') {
+    return 'Ready for Signature';
+  }
+  return changeOrder.status;
+}
 
 /** POs then change orders, each in its list's order, as rows to group by status. */
 export function toPurchaseOrderStatusRows(
@@ -20,7 +38,7 @@ export function toPurchaseOrderStatusRows(
       (changeOrder): PurchaseOrderStatusRow => ({
         type: 'CO',
         key: `co-${changeOrder.id}`,
-        status: changeOrder.status,
+        status: changeOrderTableStatus(changeOrder),
         changeOrder,
       }),
     ),
@@ -46,13 +64,6 @@ function getColumns(
     },
     { key: 'type', label: 'Type', width: 56, getValue: (row) => row.type },
     {
-      key: 'purchaseOrderName',
-      label: 'Purchase Order',
-      width: 120,
-      // A change order's PO; a PO is its own.
-      getValue: (row) => (row.type === 'PO' ? row.order.name : row.changeOrder.purchaseOrderName),
-    },
-    {
       key: 'projectName',
       label: 'Project',
       width: 180,
@@ -67,6 +78,9 @@ function getColumns(
     },
   ];
 }
+
+/** Each table shows up to 10 rows; with more, its rows scroll. */
+const MAX_VISIBLE_ROWS = 10;
 
 type PurchaseOrderStatusTableProps = {
   rows: PurchaseOrderStatusRow[];
@@ -93,6 +107,7 @@ export function PurchaseOrderStatusTable({
       rows={rows}
       getRowKey={(row) => row.key}
       emptyText="No purchase orders or change orders yet."
+      maxVisibleRows={MAX_VISIBLE_ROWS}
       status={status}
       errorText="Unable to load purchase orders."
       onRetry={onRetry}

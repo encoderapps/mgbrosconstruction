@@ -4,6 +4,7 @@ import {
   SALESFORCE_MY_JOB_CHANGE_ORDER_ITEMS_URL,
   SALESFORCE_PURCHASE_ORDER_CHANGE_ORDERS_URL,
   SALESFORCE_SIGN_CHANGE_ORDER_URL,
+  SALESFORCE_SUBMIT_CHANGE_ORDER_APPROVAL_URL,
 } from '../constants/config';
 import { EMPTY_VALUE } from '../constants/display';
 import {
@@ -20,6 +21,8 @@ import {
   PurchaseOrderChangeOrdersApiResponse,
   SignChangeOrderApiPayload,
   SignChangeOrderApiResponse,
+  SubmitChangeOrderApprovalApiPayload,
+  SubmitChangeOrderApprovalApiResponse,
 } from '../types';
 import {
   ChangeOrderDetail,
@@ -37,6 +40,7 @@ import { isDateOnlyString, todayDateString } from '../utils/dateValidation';
 import { htmlToPlainText } from '../utils/html';
 import { toNumber } from '../utils/toNumber';
 import { SignedPdf } from '../types/signedDocument';
+import { loadChangeOrderApprovalStatuses, rememberChangeOrderApprovalStatus } from './changeOrderApprovalStore';
 import { changeOrderSource, rememberChangeOrderSource } from './changeOrderSourceStore';
 import { fetchPurchaseOrderJobId } from './purchaseOrderInvoiceService';
 import { salesforceGet, salesforceSend } from './salesforceClient';
@@ -83,6 +87,7 @@ function toChangeOrderItem(record: ChangeOrderDetailItemApiRecord, index: number
 function toChangeOrderDetail(record: ChangeOrderDetailApiRecord, summary: ChangeOrderSummary): ChangeOrderDetail {
   const description = htmlToPlainText(record.description ?? '') || summary.description;
   const source = changeOrderSource(summary.id, record.source) || summary.source;
+  rememberChangeOrderApprovalStatus(record.id || summary.id, record.approvalStatus);
   return {
     id: record.id || summary.id,
     name: record.name?.trim() || summary.name,
@@ -108,10 +113,14 @@ function withLocalChanges(changeOrder: ChangeOrderDetail): ChangeOrderDetail {
 
 async function fetchFromApi(accountId: string, poId: string, summary: ChangeOrderSummary): Promise<ChangeOrderDetail> {
   const payload: PurchaseOrderChangeOrdersApiPayload = { accountId, poId, changeOrderId: summary.id };
-  const data = await salesforceSend<PurchaseOrderChangeOrdersApiResponse>(
-    { method: 'post', url: SALESFORCE_PURCHASE_ORDER_CHANGE_ORDERS_URL, data: payload },
-    LOAD_ERROR_MESSAGE,
-  );
+  // The saved approval statuses, read in alongside: the change order's stage depends on them.
+  const [data] = await Promise.all([
+    salesforceSend<PurchaseOrderChangeOrdersApiResponse>(
+      { method: 'post', url: SALESFORCE_PURCHASE_ORDER_CHANGE_ORDERS_URL, data: payload },
+      LOAD_ERROR_MESSAGE,
+    ),
+    loadChangeOrderApprovalStatuses(),
+  ]);
   if (!data.success) {
     throw new Error(data.message || LOAD_ERROR_MESSAGE);
   }
@@ -359,6 +368,43 @@ async function postChangeOrder(
     amount: data.changeOrderAmount ?? ('changeOrderAmount' in payload ? payload.changeOrderAmount : 0),
     ...(source && { source }),
     message: data.message?.trim() || 'Change order created successfully.',
+  };
+}
+
+const SUBMIT_APPROVAL_ERROR_MESSAGE = 'Unable to submit this change order for approval. Please try again.';
+
+export interface SubmitChangeOrderApprovalResult {
+  /** The change order's status, as the API reports it, e.g. "Draft". */
+  status: string;
+  /** e.g. "Pending". */
+  approvalStatus: string;
+  /** The API's message, e.g. "MyJob Change Order submitted for approval successfully." */
+  message: string;
+}
+
+/**
+ * Requests MG Bros' approval for a change order (POST
+ * /subcontractor/submitchangeorderapproval). Throws an Error with a message
+ * fit to show the user.
+ */
+export async function submitChangeOrderForApproval(
+  accountId: string,
+  changeOrderId: string,
+): Promise<SubmitChangeOrderApprovalResult> {
+  const payload: SubmitChangeOrderApprovalApiPayload = { accountId, changeOrderId };
+  const data = await salesforceSend<SubmitChangeOrderApprovalApiResponse>(
+    { method: 'post', url: SALESFORCE_SUBMIT_CHANGE_ORDER_APPROVAL_URL, data: payload },
+    SUBMIT_APPROVAL_ERROR_MESSAGE,
+  );
+  if (!data.success) {
+    throw new Error(data.message || SUBMIT_APPROVAL_ERROR_MESSAGE);
+  }
+  // The status stays "Draft": the approval status ("Pending") is what shows it's been submitted.
+  rememberChangeOrderApprovalStatus(changeOrderId, data.approvalStatus?.trim() || 'Pending');
+  return {
+    status: data.status?.trim() ?? '',
+    approvalStatus: data.approvalStatus?.trim() ?? '',
+    message: data.message?.trim() || 'Change order submitted for approval successfully.',
   };
 }
 

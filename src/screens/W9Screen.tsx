@@ -17,6 +17,7 @@ import { AuthStackParamList, RegistrationFile } from '../navigation/types';
 import { findMissingRequiredField } from '../utils/formValidation';
 import { isPdfFile } from '../utils/fileValidation';
 import { fileToBase64 } from '../utils/fileToBase64';
+import { base64ByteSize, registrationFileSizeError, REGISTRATION_FILE_HINT } from '../utils/registrationFileLimits';
 import { TAX_CLASSIFICATION_OPTIONS } from '../constants/taxClassificationOptions';
 import { formatTaxIdInput, isValidTaxId } from '../utils/taxId';
 import { startOfToday, todayDateString } from '../utils/dateValidation';
@@ -41,8 +42,21 @@ export function W9Screen({ navigation, route }: Props): React.JSX.Element {
         Alert.alert('Invalid file', 'Please select a PDF file only.');
         return;
       }
+      // All registration documents go to Salesforce in one request, so each is kept small
+      // (checked before reading it when the picker knows its size, and again after).
+      const otherFilesBytes = 0;
+      const sizeError = typeof result.size === 'number' ? registrationFileSizeError(result.size, otherFilesBytes) : null;
+      if (sizeError) {
+        Alert.alert('File too large', sizeError);
+        return;
+      }
       setIsUploading(true);
       const base64 = await fileToBase64(result.uri);
+      const readSizeError = registrationFileSizeError(base64ByteSize(base64), otherFilesBytes);
+      if (readSizeError) {
+        Alert.alert('File too large', readSizeError);
+        return;
+      }
       setUploadedW9({
         uri: result.uri,
         name: result.name ?? 'W9 document',
@@ -142,6 +156,7 @@ export function W9Screen({ navigation, route }: Props): React.JSX.Element {
 
         <View style={styles.uploadSection}>
           <Text style={styles.uploadLabel}>Upload W9</Text>
+          <Text style={styles.uploadHint}>{REGISTRATION_FILE_HINT}</Text>
           <View style={styles.uploadRow}>
             <Pressable style={styles.uploadButton} onPress={handleUploadPress} disabled={isUploading}>
               <UploadIcon size={14} color={welcomeColors.accent} />
@@ -161,6 +176,15 @@ export function W9Screen({ navigation, route }: Props): React.JSX.Element {
 const styles = StyleSheet.create({
   uploadSection: {
     marginBottom: 14,
+  },
+  uploadHint: {
+    fontFamily: fontFamily.regular,
+    fontWeight: '400',
+    fontSize: 10,
+    lineHeight: 14,
+    color: welcomeColors.textSecondary,
+    marginTop: -4,
+    marginBottom: 6,
   },
   uploadLabel: {
     fontFamily: fontFamily.semiBold,

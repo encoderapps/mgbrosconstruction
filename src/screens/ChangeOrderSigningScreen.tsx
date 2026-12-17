@@ -1,19 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { AuthCard } from '../components/AuthCard';
 import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
 import { ChangeOrderHeaderCard } from '../components/ChangeOrderHeaderCard';
-import { ChangeOrderItemsCard } from '../components/ChangeOrderItemsCard';
-import { ChangeOrderSummaryCard } from '../components/ChangeOrderSummaryCard';
 import { FullHeightPdf } from '../components/FullHeightPdf';
 import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoadStateMessage } from '../components/LoadStateMessage';
 import { SignatureOnFileCard } from '../components/SignatureOnFileCard';
 import { CheckCircleIcon } from '../assets/icons';
-import { fontFamily, toneColors, welcomeColors } from '../theme';
+import { fontFamily, radius, toneColors, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
@@ -25,16 +22,18 @@ import { ChangeOrderSignature } from '../types/changeOrder';
 import { SignatureOnFile } from '../types/purchaseOrder';
 import { changeOrderStage } from '../utils/changeOrder';
 import { todayDateString } from '../utils/dateValidation';
+import { formatLongDate } from '../utils/formatDate';
 import { signedChangeOrderFileName } from '../utils/signedDocument';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ChangeOrderSigning'>;
 
 /**
- * Signing a change order that's Ready For Signature: the change order, then
- * the subcontractor's signature as the API has it on file, with their full
- * name and today's date. There's nothing to fill in: Sign sends the signed
- * change order to the signChangeOrder API, and only once that succeeds is it
- * shown as signed, with the backend's signing date.
+ * A change order as a PDF, like the purchase order's signing screen: the
+ * change order document, then (when it's Ready For Signature) the
+ * subcontractor's signature as the API has it on file, with today's date.
+ * Sign sends the signed change order to the signChangeOrder API, and only once
+ * that succeeds is it shown as signed. A signed change order shows the signed
+ * PDF the API has (else the one signed here).
  */
 export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JSX.Element {
   const { poId, changeOrder: summary } = route.params;
@@ -43,12 +42,50 @@ export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JS
   const [isSigning, setIsSigning] = useState(false);
   // Set only after the API confirms the signing.
   const [signedSignature, setSignedSignature] = useState<ChangeOrderSignature | null>(null);
-  // The signed change order sent to the API, shown under the signed state until the API's copy loads.
+  // The signed change order sent to the API, shown until the API's copy loads.
   const [sentPdfBase64, setSentPdfBase64] = useState<string | null>(null);
+  // The change order drawn here, when there's no signed copy to show.
+  const [generatedPdfBase64, setGeneratedPdfBase64] = useState<string | null>(null);
+  const [hasGenerateError, setHasGenerateError] = useState(false);
+  const [generateAttempt, setGenerateAttempt] = useState(0);
   // Leaving mid-request would lose the result.
   useBlockBackWhile(isSigning);
+
+  // Stable, so the PDF isn't rebuilt on every render.
+  const vendor = useMemo(
+    () => ({ name: company?.name ?? '', address: company?.address ?? '', email: company?.email ?? '' }),
+    [company?.name, company?.address, company?.email],
+  );
   // The signed change order the API has (signedMyJobChangeOrderFiles / signedJobChangeOrderFiles), else the one sent.
-  const signedPdfFile = usePdfFile(summary.name, signedSignature ? data?.signedPdfBase64 ?? sentPdfBase64 : null);
+  const signedPdfBase64 = data?.signedPdfBase64 ?? sentPdfBase64;
+
+  // No signed copy: draw the change order here (with the signature made on this device, if any).
+  useEffect(() => {
+    if (!data || signedPdfBase64) {
+      return;
+    }
+    let isCancelled = false;
+    setHasGenerateError(false);
+    const { changeOrder, purchaseOrder } = data;
+    const signature = changeOrder.signature && { ...changeOrder.signature, fontId: null };
+    buildChangeOrderPdfBase64(changeOrder, purchaseOrder, vendor, signature ?? undefined)
+      .then((base64) => {
+        if (!isCancelled) {
+          setGeneratedPdfBase64(base64);
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to generate the change order PDF:', error);
+        if (!isCancelled) {
+          setHasGenerateError(true);
+        }
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [data, signedPdfBase64, vendor, generateAttempt]);
+
+  const pdfFile = usePdfFile(summary.name, signedPdfBase64 ?? generatedPdfBase64);
 
   const handleSign = async (
     { changeOrder, purchaseOrder }: ChangeOrderScreenData,
@@ -72,7 +109,8 @@ export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JS
         base64: await buildChangeOrderPdfBase64(
           changeOrder,
           purchaseOrder,
-          { name: company.name, address: company.address },
+          { name: company.name, address: company.address, email: company.email },
+          // The time goes on the signature certificate.
           { ...signer, fontId: null, date: todayDateString() },
         ),
       };
@@ -98,34 +136,17 @@ export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JS
     }
   };
 
-  const renderSigned = (
-    { changeOrder, purchaseOrder }: ChangeOrderScreenData,
-    signature: ChangeOrderSignature,
-  ): React.JSX.Element => (
-    <>
-      <AuthCard style={styles.successCard}>
-        <CheckCircleIcon size={24} color={toneColors.success.foreground} />
-        <Text style={styles.successTitle} accessibilityRole="header" accessibilityLiveRegion="polite">
-          Change Order Signed Successfully
-        </Text>
-      </AuthCard>
-      {/* Its status as the sign API reported it, e.g. "Signed". */}
-      <ChangeOrderSummaryCard
-        changeOrderName={changeOrder.name}
-        purchaseOrderName={purchaseOrder.purchaseOrderName}
-        status={changeOrder.status}
-        amount={changeOrder.amount}
-      />
-      <SignatureOnFileCard name={signature.name} imageBase64={signature.imageBase64} date={signature.date} />
-      <AuthPrimaryButton title="Back to Change Order" onPress={() => navigation.goBack()} />
-      <FullHeightPdf
-        path={signedPdfFile.path}
-        hasError={signedPdfFile.hasError}
-        onError={signedPdfFile.setError}
-        onRetry={signedPdfFile.retry}
-        errorMessage="Unable to display the change order."
-      />
-    </>
+  const renderPdf = (): React.JSX.Element => (
+    <FullHeightPdf
+      path={pdfFile.path}
+      hasError={hasGenerateError || pdfFile.hasError}
+      onError={pdfFile.setError}
+      onRetry={() => {
+        pdfFile.retry();
+        setGenerateAttempt((attempt) => attempt + 1);
+      }}
+      errorMessage="Unable to display the change order."
+    />
   );
 
   const renderSignatureSection = (screenData: ChangeOrderScreenData): React.JSX.Element => {
@@ -158,24 +179,34 @@ export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JS
   };
 
   const renderBody = (screenData: ChangeOrderScreenData): React.JSX.Element => {
-    const { changeOrder, purchaseOrder } = screenData;
-    if (signedSignature) {
-      return renderSigned(screenData, signedSignature);
+    const { changeOrder } = screenData;
+    const stage = changeOrderStage(changeOrder);
+    // Just signed here, or opened later for a signed change order: both show the signed state.
+    if (signedSignature || stage === 'signed') {
+      const signedOn = signedSignature?.date ?? changeOrder.signature?.date;
+      return (
+        <>
+          <View style={styles.successBanner} accessibilityLiveRegion="polite">
+            <CheckCircleIcon size={22} color={toneColors.success.foreground} />
+            <Text style={styles.successTitle}>Change Order Signed Successfully!</Text>
+            {!!signedOn && (
+              <View style={styles.signedOn}>
+                <Text style={styles.signedOnLabel}>Signed On</Text>
+                <Text style={styles.signedOnDate}>{formatLongDate(signedOn)}</Text>
+              </View>
+            )}
+          </View>
+          {renderPdf()}
+        </>
+      );
     }
     return (
       <>
-        <ChangeOrderSummaryCard
-          changeOrderName={changeOrder.name}
-          purchaseOrderName={purchaseOrder.purchaseOrderName}
-          status={changeOrder.status}
-          amount={changeOrder.amount}
-          description={changeOrder.description}
-        />
-        <ChangeOrderItemsCard items={changeOrder.items} />
-        {changeOrderStage(changeOrder) === 'readyForSignature' ? (
+        {renderPdf()}
+        {stage === 'readyForSignature' ? (
           renderSignatureSection(screenData)
         ) : (
-          // e.g. signed elsewhere, or its approval was withdrawn, since the previous screen loaded.
+          // e.g. still waiting for approval, or opened from the change order to view it.
           <Text style={styles.hintText}>
             This change order isn’t ready for signature{changeOrder.status ? ` (status: ${changeOrder.status})` : ''}.
           </Text>
@@ -189,7 +220,7 @@ export function ChangeOrderSigningScreen({ navigation, route }: Props): React.JS
       <HomeHeader />
       <KeyboardAwareScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         <ChangeOrderHeaderCard
-          title={`Sign ${data?.changeOrder.name ?? summary.name}`}
+          title={data?.changeOrder.name ?? summary.name}
           onBackPress={() => navigation.goBack()}
           backDisabled={isSigning}
         />
@@ -234,18 +265,39 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: welcomeColors.textSecondary,
   },
-  successCard: {
+  // As on the purchase order's signing screen.
+  successBanner: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 20,
-    gap: 8,
-    backgroundColor: toneColors.success.background,
-    borderColor: toneColors.success.border,
+    gap: 10,
+    backgroundColor: welcomeColors.cardBackground,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: welcomeColors.cardBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   successTitle: {
-    fontFamily: fontFamily.bold,
-    fontWeight: '700',
-    fontSize: 17,
-    color: toneColors.success.foreground,
+    flex: 1,
+    fontFamily: fontFamily.semiBold,
+    fontWeight: '600',
+    fontSize: 15,
+    color: welcomeColors.accent,
     textAlign: 'center',
+  },
+  signedOn: {
+    alignItems: 'flex-start',
+  },
+  signedOnLabel: {
+    fontFamily: fontFamily.regular,
+    fontWeight: '400',
+    fontSize: 11,
+    color: welcomeColors.textSecondary,
+  },
+  signedOnDate: {
+    fontFamily: fontFamily.medium,
+    fontWeight: '500',
+    fontSize: 14,
+    color: welcomeColors.textPrimary,
   },
 });

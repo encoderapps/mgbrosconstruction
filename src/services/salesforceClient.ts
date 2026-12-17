@@ -102,5 +102,11 @@ export function salesforceGet<Response>(url: string, params: Record<string, stri
     // Shows which account a list is being loaded for (Metro logs).
     console.log('[Salesforce GET]', url, params);
   }
-  return salesforceRequest<Response>({ method: 'get', url, params });
+  // Always the server's latest: a cached copy would bring back values from before a save (e.g. an old phone).
+  return salesforceRequest<Response>({
+    method: 'get',
+    url,
+    params,
+    headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+  });
 }

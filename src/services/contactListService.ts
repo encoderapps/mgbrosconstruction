@@ -16,8 +16,12 @@ function toContact(record: ContactApiRecord): Contact {
     middleName: text(record.middleName),
     lastName: text(record.lastName),
     suffix: text(record.suffix),
-    // The home address, or its separate parts when it's missing.
-    address: text(record.homeAddress) || joinAddressParts([record.city, record.state, record.postalCode]),
+    // The one-line address (where Add/Edit Contact saves it, via MailingStreet); else the home
+    // address; else its separate parts.
+    address:
+      text(record.address) ||
+      text(record.homeAddress) ||
+      joinAddressParts([record.city, record.state, record.postalCode]),
     phone: text(record.phone),
     email: text(record.email),
     // Not returned by the API.

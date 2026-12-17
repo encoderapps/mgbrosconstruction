@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LoadStatus } from '../hooks/useAsyncResource';
 import { EMPTY_VALUE } from '../constants/display';
@@ -45,7 +45,15 @@ type DataTableProps<Row> = {
    * more lines.
    */
   fitWidth?: boolean;
+  /**
+   * Shows at most this many rows; with more, the rows scroll up and down
+   * (with a scrollbar) under the header, which stays in place.
+   */
+  maxVisibleRows?: number;
 };
+
+/** One single-line row: 11 + 11 padding, a 15 line and the 1 divider (until the first row is measured). */
+const DEFAULT_ROW_HEIGHT = 38;
 
 /** The Home screen's list tables (Purchase Orders, Invoices), with a brown header row. */
 export function DataTable<Row>({
@@ -57,7 +65,10 @@ export function DataTable<Row>({
   errorText = 'Unable to load this list.',
   onRetry,
   fitWidth = false,
+  maxVisibleRows,
 }: DataTableProps<Row>): React.JSX.Element {
+  // A row's real height (it grows with the system font size), from the second row, which has the divider.
+  const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
   if (status !== 'success') {
     return <TableStatusMessage status={status} errorText={errorText} onRetry={onRetry} />;
   }
@@ -66,6 +77,60 @@ export function DataTable<Row>({
   const linesOf = (column: DataTableColumn<Row>) => (fitWidth || column.wrap ? undefined : 1);
   // Multi-line cells start at the top so a row's texts line up.
   const wrapsRows = fitWidth || columns.some((column) => column.wrap);
+
+  const isScrolling = maxVisibleRows !== undefined && rows.length > maxVisibleRows;
+  const renderRows = () =>
+    rows.map((row, index) => (
+      <View
+        key={getRowKey(row)}
+        style={[styles.row, wrapsRows && styles.wrappingRow, index > 0 && styles.rowDivider]}
+        collapsable={false}
+        onLayout={
+          isScrolling && index === 1
+            ? (event) => {
+                const height = Math.round(event.nativeEvent.layout.height);
+                setRowHeight((current) => (current === height ? current : height));
+              }
+            : undefined
+        }
+      >
+        {columns.map((column) => {
+          const { onPress } = column;
+          const value = column.getValue(row).trim() || EMPTY_VALUE;
+          // Only override when a colour is given: `color: undefined` would wipe the cell's own colour.
+          const color = column.getColor?.(row);
+          const cell = column.renderCell ? (
+            <View
+              style={[widthOf(column), styles.customCell, column.align === 'right' && styles.alignEnd]}
+              accessible
+              accessibilityLabel={value}
+            >
+              {column.renderCell(row)}
+            </View>
+          ) : (
+            <Text
+              style={[
+                styles.cellText,
+                widthOf(column),
+                column.isLink && styles.linkText,
+                column.align === 'right' && styles.alignRight,
+                color !== undefined && { color },
+              ]}
+              numberOfLines={linesOf(column)}
+            >
+              {value}
+            </Text>
+          );
+          return onPress ? (
+            <Pressable key={column.key} onPress={() => onPress(row)} hitSlop={6} accessibilityRole="link">
+              {cell}
+            </Pressable>
+          ) : (
+            <React.Fragment key={column.key}>{cell}</React.Fragment>
+          );
+        })}
+      </View>
+    ));
 
   const table = (
     // collapsable={false} here and on each row: see LoginInput (rows are added as data arrives).
@@ -84,50 +149,18 @@ export function DataTable<Row>({
 
       {rows.length === 0 ? (
         <Text style={styles.emptyText}>{emptyText}</Text>
+      ) : isScrolling ? (
+        <ScrollView
+          // The first row has no divider, hence the 1 less.
+          style={{ maxHeight: rowHeight * (maxVisibleRows ?? 0) - 1 }}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator
+          persistentScrollbar
+        >
+          {renderRows()}
+        </ScrollView>
       ) : (
-        rows.map((row, index) => (
-          <View
-            key={getRowKey(row)}
-            style={[styles.row, wrapsRows && styles.wrappingRow, index > 0 && styles.rowDivider]}
-            collapsable={false}
-          >
-            {columns.map((column) => {
-              const { onPress } = column;
-              const value = column.getValue(row).trim() || EMPTY_VALUE;
-              // Only override when a colour is given: `color: undefined` would wipe the cell's own colour.
-              const color = column.getColor?.(row);
-              const cell = column.renderCell ? (
-                <View
-                  style={[widthOf(column), styles.customCell, column.align === 'right' && styles.alignEnd]}
-                  accessible
-                  accessibilityLabel={value}
-                >
-                  {column.renderCell(row)}
-                </View>
-              ) : (
-                <Text
-                  style={[
-                    styles.cellText,
-                    widthOf(column),
-                    column.isLink && styles.linkText,
-                    column.align === 'right' && styles.alignRight,
-                    color !== undefined && { color },
-                  ]}
-                  numberOfLines={linesOf(column)}
-                >
-                  {value}
-                </Text>
-              );
-              return onPress ? (
-                <Pressable key={column.key} onPress={() => onPress(row)} hitSlop={6} accessibilityRole="link">
-                  {cell}
-                </Pressable>
-              ) : (
-                <React.Fragment key={column.key}>{cell}</React.Fragment>
-              );
-            })}
-          </View>
-        ))
+        renderRows()
       )}
     </View>
   );

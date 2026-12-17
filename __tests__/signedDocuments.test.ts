@@ -1,5 +1,9 @@
 import { PDFDocument } from 'pdf-lib';
-import { buildChangeOrderPdfBase64, buildPurchaseOrderPdfBase64 } from '../src/services/purchaseOrderPdfService';
+import {
+  buildChangeOrderPdfBase64,
+  buildPurchaseOrderPdfBase64,
+  changeOrderNumber,
+} from '../src/services/purchaseOrderPdfService';
 import { ChangeOrderDetail } from '../src/types/changeOrder';
 import { PurchaseOrderDetail } from '../src/types/purchaseOrder';
 import { signedChangeOrderFileName, signedPurchaseOrderFileName } from '../src/utils/signedDocument';
@@ -61,6 +65,46 @@ describe('buildChangeOrderPdfBase64', () => {
     await expect(
       pageCount(await buildChangeOrderPdfBase64(empty, { purchaseOrderName: '', projectAddress: '' }, VENDOR)),
     ).resolves.toBeGreaterThanOrEqual(1);
+  });
+
+  it('adds no signature certificate page to a signed change order', async () => {
+    const context = { purchaseOrderName: 'Job-PO#0001115', projectAddress: '' };
+    await expect(pageCount(await buildChangeOrderPdfBase64(CHANGE_ORDER, context, VENDOR))).resolves.toBe(1);
+    const signed = await buildChangeOrderPdfBase64(CHANGE_ORDER, context, VENDOR, {
+      name: 'Noah Mitchell',
+      fontId: null,
+      imageBase64: SIGNATURE_PNG,
+      date: '2026-12-15',
+    });
+    await expect(pageCount(signed)).resolves.toBe(1);
+  });
+
+  it('prints the change order number after "CHANGE ORDER #"', () => {
+    expect(changeOrderNumber('Job-CO#0000002')).toBe('2');
+    expect(changeOrderNumber('J-CO#0000037')).toBe('37');
+    expect(changeOrderNumber('CO 12')).toBe('CO 12');
+  });
+
+  it('builds one page with credits, the contract amount and earlier change orders', async () => {
+    const base64 = await buildChangeOrderPdfBase64(
+      {
+        ...CHANGE_ORDER,
+        amount: 900,
+        items: [
+          CHANGE_ORDER.items[0],
+          { id: 'i2', description: 'Remove existing vanity', category: 'HVAC Service', quantity: 2, unitPrice: -250, amount: -500 },
+        ],
+      },
+      {
+        purchaseOrderName: 'Job-PO#0001115',
+        projectAddress: '666 Post Street, San Francisco, CA 94109',
+        originalContractAmount: 2900,
+        previousChangeOrders: [{ name: 'Job-CO#0000001', amount: 250 }],
+        vendorContactName: 'Noah Mitchell',
+      },
+      VENDOR,
+    );
+    await expect(pageCount(base64)).resolves.toBe(1);
   });
 
   it('adds pages for a long list of items', async () => {

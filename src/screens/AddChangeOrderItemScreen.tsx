@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -12,9 +12,8 @@ import { fontFamily, radius, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
 import { SERVICE_ITEM_CATEGORIES, SERVICE_ITEM_OPTIONS } from '../constants/serviceItemCategories';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
-import { useAsyncResource } from '../hooks/useAsyncResource';
 import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
-import { addJobChangeOrderItem, addMyJobChangeOrderItem, fetchMyJobPurchaseOrderItems } from '../services/changeOrderService';
+import { addJobChangeOrderItem, addMyJobChangeOrderItem } from '../services/changeOrderService';
 import { ChangeOrderSummary } from '../types/changeOrder';
 import { changeOrderKind } from '../utils/changeOrder';
 import { MAX_CURRENCY_AMOUNT, parseCurrencyInput, sanitizeCurrencyInput } from '../utils/currencyInput';
@@ -72,7 +71,7 @@ async function submit(props: FormProps, save: (accountId: string) => Promise<unk
  * "+ Add Line Item" on a change order. The form depends on the change order's
  * source: a "Change Order" (from the job) takes a service item, category,
  * product, description, markup, cost and PO cost; a "My Change Order" a
- * description, quantity and unit price. Back on save.
+ * description and an amount. Back on save.
  */
 export function AddChangeOrderItemScreen({ navigation, route }: Props): React.JSX.Element {
   const { poId, changeOrder } = route.params;
@@ -108,7 +107,7 @@ export function AddChangeOrderItemScreen({ navigation, route }: Props): React.JS
             <ChevronRightIcon size={18} color={welcomeColors.textPrimary} />
           </Pressable>
           <Text style={styles.title} accessibilityRole="header">
-            +
+            Add Line Item
           </Text>
           <Text style={styles.subtitle}>{changeOrder.name}</Text>
         </View>
@@ -259,18 +258,14 @@ function JobChangeOrderItemForm(props: FormProps): React.JSX.Element {
   );
 }
 
-/** The dropdown option that clears the (optional) Job Purchase Order item. */
-const NO_PURCHASE_ORDER_ITEM = '';
-
-/** Job Purchase Order Item (optional), Description, Item Cost and Item Price. */
+/**
+ * Description and Amount. The Job Purchase Order Item is hidden (none is
+ * sent), and the one Amount is sent as both the item cost and the item price.
+ */
 function MyChangeOrderItemForm(props: FormProps): React.JSX.Element {
   const { poId, changeOrder, isSaving } = props;
-  const loadPurchaseOrderItems = useCallback(() => fetchMyJobPurchaseOrderItems(changeOrder.id), [changeOrder.id]);
-  const { data: purchaseOrderItems, status: purchaseOrderItemsStatus } = useAsyncResource(loadPurchaseOrderItems);
-  const [purchaseOrderItemId, setPurchaseOrderItemId] = useState(NO_PURCHASE_ORDER_ITEM);
   const [description, setDescription] = useState('');
-  const [itemCostText, setItemCostText] = useState('');
-  const [itemPriceText, setItemPriceText] = useState('');
+  const [amountText, setAmountText] = useState('');
 
   const handleSave = (): void => {
     if (isSaving) {
@@ -280,49 +275,23 @@ function MyChangeOrderItemForm(props: FormProps): React.JSX.Element {
       Alert.alert('Missing description', 'Please enter a description for this line item.');
       return;
     }
-    const itemCost = parseCurrencyInput(itemCostText);
-    if (itemCost === null) {
-      Alert.alert('Invalid item cost', `Please enter an item cost ${INVALID_AMOUNT_MESSAGE}.`);
-      return;
-    }
-    const itemPrice = parseCurrencyInput(itemPriceText);
-    if (itemPrice === null) {
-      Alert.alert('Invalid item price', `Please enter an item price ${INVALID_AMOUNT_MESSAGE}.`);
+    const amount = parseCurrencyInput(amountText);
+    if (amount === null) {
+      Alert.alert('Invalid amount', `Please enter an amount ${INVALID_AMOUNT_MESSAGE}.`);
       return;
     }
     submit(props, (accountId) =>
       addMyJobChangeOrderItem(accountId, poId, changeOrder, {
-        purchaseOrderItemId: purchaseOrderItemId || null,
+        purchaseOrderItemId: null,
         description,
-        itemCost,
-        itemPrice,
+        itemCost: amount,
+        itemPrice: amount,
       }),
     );
   };
 
-  const items = purchaseOrderItems ?? [];
-  const labelsById = new Map(items.map((item) => [item.id, item.label]));
-  let purchaseOrderItemPlaceholder = 'Select purchase order item';
-  if (purchaseOrderItemsStatus === 'loading' || purchaseOrderItemsStatus === 'idle') {
-    purchaseOrderItemPlaceholder = 'Loading purchase order items…';
-  } else if (purchaseOrderItemsStatus === 'error') {
-    purchaseOrderItemPlaceholder = 'Unable to load purchase order items';
-  } else if (items.length === 0) {
-    purchaseOrderItemPlaceholder = 'No purchase order items';
-  }
-
   return (
     <>
-      <SelectInput
-        label="Job Purchase Order Item"
-        placeholder={purchaseOrderItemPlaceholder}
-        value={purchaseOrderItemId}
-        // "None" first, so a picked item can be cleared: the field is optional.
-        options={[NO_PURCHASE_ORDER_ITEM, ...items.map((item) => item.id)]}
-        formatOption={(id) => (id === NO_PURCHASE_ORDER_ITEM ? 'None' : (labelsById.get(id) ?? id))}
-        onSelect={setPurchaseOrderItemId}
-        disabled={isSaving || items.length === 0}
-      />
       <LoginInput
         label="Description"
         required
@@ -335,19 +304,11 @@ function MyChangeOrderItemForm(props: FormProps): React.JSX.Element {
         editable={!isSaving}
       />
       <CurrencyInput
-        label="Item Cost"
+        label="Amount"
         required
         placeholder="0.00"
-        value={itemCostText}
-        onChange={setItemCostText}
-        editable={!isSaving}
-      />
-      <CurrencyInput
-        label="Item Price"
-        required
-        placeholder="0.00"
-        value={itemPriceText}
-        onChange={setItemPriceText}
+        value={amountText}
+        onChange={setAmountText}
         editable={!isSaving}
       />
       <FormButtons isSaving={isSaving} onCancel={props.onCancel} onSave={handleSave} />

@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { PurchaseOrder, PurchaseOrderListChangeOrder } from '../types/purchaseOrder';
 import { timestampToLocalDate } from '../utils/dateValidation';
+import { loadChangeOrderApprovalStatuses, rememberChangeOrderApprovalStatus } from './changeOrderApprovalStore';
 import { salesforceGet } from './salesforceClient';
 
 function toPurchaseOrder(record: PurchaseOrderApiRecord): PurchaseOrder {
@@ -28,6 +29,7 @@ function toChangeOrder(
   poIdsByName: Map<string, string>,
 ): PurchaseOrderListChangeOrder {
   const purchaseOrderName = record.purchaseOrderName ?? '';
+  rememberChangeOrderApprovalStatus(record.id, record.approvalStatus);
   return {
     id: record.id,
     name: record.name ?? '',
@@ -41,7 +43,11 @@ function toChangeOrder(
 }
 
 async function requestPurchaseOrders(accountId: string, view: PurchaseOrdersView): Promise<PurchaseOrdersApiResponse> {
-  const data = await salesforceGet<PurchaseOrdersApiResponse>(SALESFORCE_PURCHASE_ORDERS_URL, { accountId, view });
+  // The saved approval statuses, read in alongside: the change orders' tables depend on them.
+  const [data] = await Promise.all([
+    salesforceGet<PurchaseOrdersApiResponse>(SALESFORCE_PURCHASE_ORDERS_URL, { accountId, view }),
+    loadChangeOrderApprovalStatuses(),
+  ]);
   if (!data.success) {
     throw new Error(data.message || 'Unable to load purchase orders.');
   }

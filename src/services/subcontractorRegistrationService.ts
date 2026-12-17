@@ -4,6 +4,7 @@ import { SignedSubcontractorRegistrationParams } from '../navigation/types';
 import { SubcontractorRegistrationApiPayload } from '../types';
 import { formatCompanyAddress, formatHomeAddress } from '../utils/address';
 import { fetchSalesforceAccessToken, getStoredSalesforceAccessToken } from './salesforceAuthService';
+import { toSalesforceErrorMessage } from './salesforceClient';
 
 // File type Salesforce expects for every uploaded registration document.
 const UPLOADED_FILE_TYPE = 'Internal';
@@ -68,35 +69,93 @@ function buildApiPayload(
   };
 }
 
+const GENERIC_ERROR_MESSAGE = 'Something went wrong while submitting your registration. Please try again.';
+
+/** The payload's size in MB, as sent (JSON): almost all of it is the uploaded documents. */
+function payloadSizeMb(payload: SubcontractorRegistrationApiPayload): number {
+  return Math.round((JSON.stringify(payload).length / (1024 * 1024)) * 10) / 10;
+}
+
+/**
+ * A message fit to show for a failed registration request: the API's own
+ * message when it sends one, else what went wrong (no connection, documents
+ * too large, or the server's status code), so a failure can be told apart.
+ */
+function toRegistrationErrorMessage(error: unknown, sizeMb: number): string {
+  if (!axios.isAxiosError(error)) {
+    return error instanceof Error && error.message ? error.message : GENERIC_ERROR_MESSAGE;
+  }
+  const status = error.response?.status;
+  if (status === 413) {
+    return `Your documents are too large to send together (${sizeMb} MB). Please upload smaller PDF files and try again.`;
+  }
+  const body = error.response?.data as { message?: unknown } | undefined;
+  const apiMessage =
+    toSalesforceErrorMessage(body) ?? (typeof body?.message === 'string' && body.message.trim() ? body.message.trim() : null);
+  if (apiMessage) {
+    return apiMessage;
+  }
+  if (!error.response) {
+    // No answer at all: no connection, or the upload was cut off (large documents on a slow network).
+    return `Unable to reach the server while sending your registration (${sizeMb} MB of documents). Check your connection and try again.`;
+  }
+  return `${GENERIC_ERROR_MESSAGE} (Error ${status})`;
+}
+
+/**
+ * Submits the registration (POST /subcontractorregistration). Throws an Error
+ * whose message says what went wrong, fit to show the user.
+ */
 export async function submitSubcontractorRegistration(
   params: SignedSubcontractorRegistrationParams,
   password: string,
   confirmPassword: string,
 ): Promise<void> {
   const payload = buildApiPayload(params, password, confirmPassword);
+  const sizeMb = payloadSizeMb(payload);
 
   const postWithToken = (accessToken: string) =>
-    axios.post(SALESFORCE_SUBCONTRACTOR_REGISTRATION_URL, payload, {
+    axios.post<{ success?: boolean; message?: string }>(SALESFORCE_SUBCONTRACTOR_REGISTRATION_URL, payload, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
       },
+      // Large uploads: no limit on what axios builds or receives.
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
     });
 
-  const storedToken = await getStoredSalesforceAccessToken();
+  // A 2xx answer can still say it failed ({ success: false, message }).
+  const checkResponse = (data: { success?: boolean; message?: string } | undefined): void => {
+    if (data && data.success === false) {
+      throw new Error(data.message?.trim() || GENERIC_ERROR_MESSAGE);
+    }
+  };
+
   try {
-    const accessToken = storedToken ?? (await fetchSalesforceAccessToken());
-    await postWithToken(accessToken);
-  } catch (error) {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
+    const storedToken = await getStoredSalesforceAccessToken();
+    try {
+      const accessToken = storedToken ?? (await fetchSalesforceAccessToken());
+      checkResponse((await postWithToken(accessToken)).data);
+    } catch (error) {
+      if (!axios.isAxiosError(error) || error.response?.status !== 401) {
+        throw error;
+      }
       const refreshedToken = await fetchSalesforceAccessToken();
-      await postWithToken(refreshedToken);
-      return;
+      checkResponse((await postWithToken(refreshedToken)).data);
     }
+  } catch (error) {
     if (axios.isAxiosError(error)) {
-      console.error('Subcontractor registration failed. Status:', error.response?.status);
-      console.error('Subcontractor registration failed. Response body:', error.response?.data);
+      // Never the payload: it holds the password.
+      console.error('Subcontractor registration failed.', {
+        status: error.response?.status,
+        code: error.code,
+        sizeMb,
+        body: error.response?.data,
+      });
+    } else {
+      console.error('Subcontractor registration failed:', error);
     }
-    throw error;
+    throw new Error(toRegistrationErrorMessage(error, sizeMb));
   }
 }

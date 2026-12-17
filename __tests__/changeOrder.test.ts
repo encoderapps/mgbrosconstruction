@@ -14,7 +14,7 @@ import {
   SignChangeOrderApiResponse,
 } from '../src/types';
 import { ChangeOrderSummary } from '../src/types/changeOrder';
-import { isChangeOrderSigned, lineItemAmount } from '../src/utils/changeOrder';
+import { isChangeOrderSigned, lineItemAmount, previousSignedChangeOrders } from '../src/utils/changeOrder';
 import { todayDateString } from '../src/utils/dateValidation';
 
 jest.mock('../src/services/salesforceClient', () => ({
@@ -482,5 +482,30 @@ describe('isChangeOrderSigned', () => {
     expect(
       isChangeOrderSigned({ status: 'Draft', signature: { name: 'A', imageBase64: SIGNATURE_IMAGE, date: '2026-10-09' } }),
     ).toBe(true);
+  });
+});
+
+describe('previousSignedChangeOrders', () => {
+  const entry = (id: string, name: string, status: string) => ({ id, name, status, amount: 10 });
+
+  it('lists the signed change orders before this one, oldest first', () => {
+    const changeOrders = [
+      entry('4', 'Job-CO#0000004', 'Signed'),
+      entry('1', 'Job-CO#0000001', 'Signed by Both Parties'),
+      entry('2', 'Job-CO#0000002', 'Draft'),
+      entry('3', 'Job-CO#0000003', 'Ready for Signature'),
+      entry('5', 'Job-CO#0000005', 'Signed'),
+      entry('6', 'Job-CO#0000006', 'Signed'),
+    ];
+    expect(
+      previousSignedChangeOrders(changeOrders, { id: '5', name: 'Job-CO#0000005' }).map((item) => item.name),
+    ).toEqual(['Job-CO#0000001', 'Job-CO#0000004']);
+  });
+
+  it('keeps a signed one whose number cannot be read', () => {
+    const changeOrders = [entry('a', 'Extra work', 'Signed'), entry('b', 'Job-CO#0000009', 'Signed')];
+    expect(previousSignedChangeOrders(changeOrders, { id: 'c', name: 'Job-CO#0000002' }).map((item) => item.id)).toEqual([
+      'a',
+    ]);
   });
 });

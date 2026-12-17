@@ -29,6 +29,7 @@ import { ContactDetailsScreen } from '../screens/ContactDetailsScreen';
 import { PurchaseOrdersScreen } from '../screens/PurchaseOrdersScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
+import { UpdateProfileScreen } from '../screens/UpdateProfileScreen';
 import { PurchaseOrderDetailsScreen } from '../screens/PurchaseOrderDetailsScreen';
 import { PurchaseOrderSigningScreen } from '../screens/PurchaseOrderSigningScreen';
 import { AddPurchaseOrderInvoiceScreen } from '../screens/AddPurchaseOrderInvoiceScreen';
@@ -93,6 +94,7 @@ export function AuthNavigator(): React.JSX.Element {
       <Stack.Screen name="PurchaseOrders" component={PurchaseOrdersScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen name="UpdateProfile" component={UpdateProfileScreen} />
       <Stack.Screen name="PurchaseOrderDetails" component={PurchaseOrderDetailsScreen} />
       <Stack.Screen name="PurchaseOrderSigning" component={PurchaseOrderSigningScreen} />
       <Stack.Screen name="AddPurchaseOrderInvoice" component={AddPurchaseOrderInvoiceScreen} />

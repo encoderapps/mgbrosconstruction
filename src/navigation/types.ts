@@ -3,8 +3,10 @@ import type { CertificateTemplate } from '../services/certificateTemplateService
 import type { SignatureFontId } from '../constants/signatureFonts';
 import type { PurchaseOrderPaymentTerm } from '../types/purchaseOrder';
 import type { ChangeOrderSummary } from '../types/changeOrder';
+import type { BidLineItem } from '../types/bid';
 import type { AchInfo } from '../types/paymentSettings';
 import type { ComplianceDocumentFile, ComplianceDocumentType } from '../types/document';
+import type { SubcontractorProfile } from '../types/company';
 
 export interface SubcontractorIdentityData {
   firstName: string;
@@ -134,11 +136,14 @@ export type AuthStackParamList = {
   TemplatePreview: { title: string } & ({ template: CertificateTemplate } | { path: string });
   Home: undefined;
   AddContact: undefined;
-  EditContact: { contactId: string };
+  /** isProfile: opened from Profile → Update Profile, to edit the logged-in user's own contact. */
+  EditContact: { contactId: string; isProfile?: boolean };
   ContactDetails: { contactId: string };
   PurchaseOrders: undefined;
   Notifications: undefined;
   Profile: undefined;
+  /** From Profile, with the profile it loaded (GET /getprofile) as the form's initial values. */
+  UpdateProfile: { profile: SubcontractorProfile };
   PurchaseOrderDetails: {
     poId: string;
     /** From the Purchase Orders list, which has the PO's date (the detail API doesn't). */
@@ -169,7 +174,8 @@ export type AuthStackParamList = {
   Bids: undefined;
   BidDetails: { bidId: string };
   /** bidNumber is only for the screen's title, so it needn't load the bid. */
-  AddBidLineItem: { bidId: string; bidNumber: string };
+  /** With lineItem: edits that line item instead of adding one. */
+  AddBidLineItem: { bidId: string; bidNumber: string; lineItem?: BidLineItem };
   CompleteBid: { bidId: string; bidNumber: string };
   Projects: undefined;
   Documents: undefined;

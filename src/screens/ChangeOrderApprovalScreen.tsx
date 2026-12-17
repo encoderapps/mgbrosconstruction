@@ -113,13 +113,6 @@ export function ChangeOrderApprovalScreen({ navigation, route }: Props): React.J
           />
         )}
         {canRefresh && <OutlineButton title="Refresh Status" onPress={reload} isBusy={isChecking} />}
-        <OutlineButton
-          title="View Change Order Details"
-          // Swaps screens (rather than stacking them) when moving between approval and details.
-          onPress={() =>
-            navigation.replace('ChangeOrderDetails', { poId, changeOrder: toChangeOrderSummary(changeOrder) })
-          }
-        />
       </>
     );
   };
@@ -139,7 +132,6 @@ export function ChangeOrderApprovalScreen({ navigation, route }: Props): React.J
               purchaseOrderName={data.purchaseOrder.purchaseOrderName}
               status={data.changeOrder.status}
               amount={data.changeOrder.amount}
-              description={data.changeOrder.description}
             />
             {renderStatus(data.changeOrder)}
           </>

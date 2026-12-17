@@ -25,9 +25,14 @@ export const SALESFORCE_SUBCONTRACTOR_LOGIN_URL = `${SALESFORCE_INSTANCE_URL}/se
 export const SALESFORCE_FORGOT_PASSWORD_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/subcontractorforgotpassword`;
 /** POST { email, password }: deletes the subcontractor's account once the password checks out. */
 export const SALESFORCE_SUBCONTRACTOR_DELETE_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/subcontractordelete`;
+/** POST: creates a contact. */
 export const SALESFORCE_CONTACT_URL =`${SALESFORCE_INSTANCE_URL}/services/apexrest/contact`;
+/** PATCH /patchcontact/{contactId}: updates a contact (Edit Contact and Update Profile). */
+export const SALESFORCE_PATCH_CONTACT_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/patchcontact`;
 // The trailing "*" is part of the Apex REST URL mapping (/getcontact/*).
 export const SALESFORCE_GET_CONTACTS_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/getcontact/*`;
+export const SALESFORCE_GET_PROFILE_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/getprofile`;
+export const SALESFORCE_UPDATE_PROFILE_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/updateprofile`;
 export const SALESFORCE_INVOICES_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/bookkeeping/fetch`;
 /** POST: creates a Draft invoice (bookkeeping record) on one of the account's purchase orders. */
 export const SALESFORCE_CREATE_INVOICE_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/bookkeeping/invoice/create/`;
@@ -38,6 +43,7 @@ export const SALESFORCE_PURCHASE_ORDER_DETAIL_URL = `${SALESFORCE_INSTANCE_URL}/
 export const SALESFORCE_MODIFY_PAYMENT_TERMS_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/modifyPaymentTerms`;
 export const SALESFORCE_SIGN_PURCHASE_ORDER_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/signPurchaseOrder`;
 export const SALESFORCE_SIGN_CHANGE_ORDER_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/subcontractor/signchangeorder`;
+export const SALESFORCE_SUBMIT_CHANGE_ORDER_APPROVAL_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/subcontractor/submitchangeorderapproval`;
 export const SALESFORCE_PURCHASE_ORDER_CHANGE_ORDERS_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/purchaseorderchangeorder`;
 export const SALESFORCE_CREATE_CHANGE_ORDER_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/createjobchangeorder/`;
 export const SALESFORCE_JOB_CHANGE_ORDER_LINE_ITEMS_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/jobchangeorderlineitems/`;

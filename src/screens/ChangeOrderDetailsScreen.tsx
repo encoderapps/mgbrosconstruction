@@ -1,26 +1,26 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { AuthCard } from '../components/AuthCard';
 import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
 // CO Details is hidden for now; see renderBody.
 // import { ChangeOrderDetailsCard } from '../components/ChangeOrderDetailsCard';
 import { ChangeOrderHeaderCard } from '../components/ChangeOrderHeaderCard';
+import { AuthCard } from '../components/AuthCard';
 import { ChangeOrderItemsCard } from '../components/ChangeOrderItemsCard';
 import { ChangeOrderSummaryCard } from '../components/ChangeOrderSummaryCard';
-import { FullHeightPdf } from '../components/FullHeightPdf';
 import { HomeHeader } from '../components/HomeHeader';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
 import { LoadStateMessage } from '../components/LoadStateMessage';
 import { OutlineButton } from '../components/OutlineButton';
-import { SignatureOnFileCard } from '../components/SignatureOnFileCard';
-import { CheckCircleIcon, DocumentIcon } from '../assets/icons';
+import { DocumentIcon } from '../assets/icons';
 import { fontFamily, toneColors, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
+import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
+import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
 import { ChangeOrderScreenData, useChangeOrderDetail } from '../hooks/useChangeOrderDetail';
-import { usePdfFile } from '../hooks/usePdfFile';
 import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn';
+import { submitChangeOrderForApproval } from '../services/changeOrderService';
 import { ChangeOrderDetail } from '../types/changeOrder';
 import { changeOrderStage, toChangeOrderSummary } from '../utils/changeOrder';
 
@@ -30,28 +30,65 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'ChangeOrderDetails'>;
  * A change order's details: the change order at a glance, its items, the PO's
  * line items and the change order's notes, then what its status allows. Draft
  * or Pending Approval → its approval status; Ready For Signature → sign;
- * Signed → who signed. Every status comes from the backend.
+ * Signed → its signed PDF (which carries the signature). Every status comes from the backend.
  */
 export function ChangeOrderDetailsScreen({ navigation, route }: Props): React.JSX.Element {
   const { poId, changeOrder: summary } = route.params;
   const { data, status, reload, refresh } = useChangeOrderDetail(poId, summary);
   // Back from Add Line Item or signing: show the change order as the backend has it now.
   useRefreshOnReturn(refresh);
-  // A signed change order's PDF from the API: a link, which shows it underneath when tapped.
-  const [isPdfOpen, setIsPdfOpen] = useState(false);
-  // Only written to a file once it's opened.
-  const signedPdf = usePdfFile(summary.name, isPdfOpen ? data?.signedPdfBase64 ?? null : null);
+  const company = useSubcontractorSession().company;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Leaving mid-request would lose the result.
+  useBlockBackWhile(isSubmitting);
 
-  const renderAction = (changeOrder: ChangeOrderDetail): React.JSX.Element => {
+  const handleSubmitForApproval = async (changeOrder: ChangeOrderDetail): Promise<void> => {
+    if (isSubmitting) {
+      return;
+    }
+    const accountId = company?.accountId;
+    if (!accountId) {
+      Alert.alert('Unable to submit', 'Your session has expired. Please log in again.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const result = await submitChangeOrderForApproval(accountId, changeOrder.id);
+      const latestSummary = toChangeOrderSummary({
+        ...changeOrder,
+        ...(result.status && { status: result.status }),
+      });
+      Alert.alert('Submitted for Approval', result.message);
+      // Swaps screens (rather than stacking them) when moving between details and approval.
+      navigation.replace('ChangeOrderApproval', { poId, changeOrder: latestSummary });
+    } catch (error) {
+      Alert.alert('Unable to submit', error instanceof Error ? error.message : 'Please try again.');
+      refresh();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const renderAction = (changeOrder: ChangeOrderDetail): React.JSX.Element | null => {
     const latestSummary = toChangeOrderSummary(changeOrder);
     switch (changeOrderStage(changeOrder)) {
       case 'draft':
+        return (
+          <>
+            <Text style={styles.hintText}>Submit this change order to MG Bros for approval.</Text>
+            <OutlineButton
+              title="Submit for Approval"
+              isBusy={isSubmitting}
+              onPress={() => handleSubmitForApproval(changeOrder)}
+            />
+          </>
+        );
       case 'pendingApproval':
         return (
           <>
             <Text style={styles.hintText}>This change order is waiting for approval.</Text>
             <OutlineButton
-              title="Submit for Approval"
+              title="View Approval Status"
               // Swaps screens (rather than stacking them) when moving between details and approval.
               onPress={() => navigation.replace('ChangeOrderApproval', { poId, changeOrder: latestSummary })}
             />
@@ -65,7 +102,8 @@ export function ChangeOrderDetailsScreen({ navigation, route }: Props): React.JS
           />
         );
       case 'signed':
-        return <SignedCard changeOrder={changeOrder} />;
+        // Nothing more: the status shows it's signed, and the signature is on the signed PDF.
+        return null;
       case 'rejected':
         return (
           <Text style={[styles.hintText, styles.dangerText]}>
@@ -80,6 +118,9 @@ export function ChangeOrderDetailsScreen({ navigation, route }: Props): React.JS
         );
     }
   };
+
+  const isSignedDocument = (changeOrder: ChangeOrderDetail): boolean =>
+    !!data?.signedPdfBase64 || changeOrderStage(changeOrder) === 'signed';
 
   const renderBody = ({ changeOrder, purchaseOrder }: ChangeOrderScreenData): React.JSX.Element => (
     <>
@@ -103,32 +144,25 @@ export function ChangeOrderDetailsScreen({ navigation, route }: Props): React.JS
             : undefined
         }
       />
-      {/* CO Details (the PO's line items and the change order's notes) is hidden for now, whatever the status. */}
-      {/* <ChangeOrderDetailsCard purchaseOrderLineItems={purchaseOrderLineItems} notes={changeOrder.notes} /> */}
-      {renderAction(changeOrder)}
-      {!!data?.signedPdfBase64 && (
+      {/* Its own white card, under the items: opens the change order as a PDF (the signed one once it's signed). */}
+      <AuthCard style={styles.documentCard}>
         <Pressable
-          onPress={() => setIsPdfOpen((open) => !open)}
+          onPress={() =>
+            navigation.navigate('ChangeOrderSigning', { poId, changeOrder: toChangeOrderSummary(changeOrder) })
+          }
           style={({ pressed }) => [styles.documentRow, pressed && styles.pressed]}
           accessibilityRole="link"
-          accessibilityState={{ expanded: isPdfOpen }}
-          accessibilityLabel={`${isPdfOpen ? 'Hide' : 'Open'} signed change order ${changeOrder.name}`}
+          accessibilityLabel={`Open ${isSignedDocument(changeOrder) ? 'signed ' : ''}change order ${changeOrder.name}`}
         >
           <DocumentIcon size={14} color={welcomeColors.link} />
           <Text style={styles.documentText} numberOfLines={1}>
-            {isPdfOpen ? 'Hide' : 'View'} Signed Change Order - {changeOrder.name}
+            View {isSignedDocument(changeOrder) ? 'Signed ' : ''}Change Order - {changeOrder.name}
           </Text>
         </Pressable>
-      )}
-      {!!data?.signedPdfBase64 && isPdfOpen && (
-        <FullHeightPdf
-          path={signedPdf.path}
-          hasError={signedPdf.hasError}
-          onError={signedPdf.setError}
-          onRetry={signedPdf.retry}
-          errorMessage="Unable to display the change order."
-        />
-      )}
+      </AuthCard>
+      {/* CO Details (the PO's line items and the change order's notes) is hidden for now, whatever the status. */}
+      {/* <ChangeOrderDetailsCard purchaseOrderLineItems={purchaseOrderLineItems} notes={changeOrder.notes} /> */}
+      {renderAction(changeOrder)}
     </>
   );
 
@@ -146,24 +180,6 @@ export function ChangeOrderDetailsScreen({ navigation, route }: Props): React.JS
         )}
       </KeyboardAwareScrollView>
     </SafeAreaView>
-  );
-}
-
-/** A signed change order: the signature, full name and date when signed in this app, else its status. */
-function SignedCard({ changeOrder }: { changeOrder: ChangeOrderDetail }): React.JSX.Element {
-  const { signature } = changeOrder;
-  return (
-    <AuthCard style={styles.signedCard}>
-      <View style={styles.signedHeader}>
-        <CheckCircleIcon size={16} color={toneColors.success.foreground} />
-        <Text style={styles.signedText}>
-          {signature ? 'Signed' : `This change order is ${changeOrder.status}.`}
-        </Text>
-      </View>
-      {signature && (
-        <SignatureOnFileCard name={signature.name} imageBase64={signature.imageBase64} date={signature.date} />
-      )}
-    </AuthCard>
   );
 }
 
@@ -191,37 +207,24 @@ const styles = StyleSheet.create({
   dangerText: {
     color: toneColors.danger.foreground,
   },
-  signedCard: {
+  documentCard: {
+    paddingHorizontal: 12,
     paddingVertical: 12,
-    gap: 10,
-  },
-  signedHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
   },
   // Same as the PO's document link.
   documentRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 4,
   },
   documentText: {
     flex: 1,
     fontFamily: fontFamily.medium,
     fontWeight: '500',
-    fontSize: 13,
+    fontSize: 11,
     color: welcomeColors.link,
   },
   pressed: {
     opacity: 0.85,
-  },
-  signedText: {
-    flex: 1,
-    fontFamily: fontFamily.semiBold,
-    fontWeight: '600',
-    fontSize: 13,
-    color: toneColors.success.foreground,
   },
 });

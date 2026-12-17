@@ -16,7 +16,6 @@ import { useSubcontractorSession } from '../context/SubcontractorSessionContext'
 import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
 import { usePurchaseOrderDetail } from '../hooks/usePurchaseOrderDetail';
 import { createPurchaseOrderInvoice, parseInvoiceAmount } from '../services/purchaseOrderInvoiceService';
-import { NEW_INVOICE_STATUS } from '../types/purchaseOrderInvoice';
 import { startOfToday } from '../utils/dateValidation';
 import { formatCurrency } from '../utils/formatCurrency';
 import { calculatePurchaseOrderTotals, invoiceAmountError } from '../utils/purchaseOrderLedger';
@@ -60,16 +59,16 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
     if (isSubmittingRef.current) {
       return;
     }
+    if (!vendorInvoiceNumber.trim()) {
+      Alert.alert('Missing vendor invoice number', 'Please enter your invoice number.');
+      return;
+    }
     if (remainingAmount === null) {
       Alert.alert('Unable to create invoice', 'The remaining amount on this purchase order is not known yet.');
       return;
     }
     if (amountError) {
       Alert.alert('Invalid amount', amountError);
-      return;
-    }
-    if (!vendorInvoiceNumber.trim()) {
-      Alert.alert('Missing vendor invoice number', 'Please enter your invoice number.');
       return;
     }
     if (!dueDate) {
@@ -151,7 +150,16 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
             </Text>
           )}
 
-          <ReadOnlyField label="Invoice Number" value="Auto-generated when saved" />
+          <LoginInput
+            label="Vendor Invoice Number"
+            required
+            placeholder="Enter vendor invoice number"
+            value={vendorInvoiceNumber}
+            onChangeText={setVendorInvoiceNumber}
+            autoCapitalize="characters"
+            maxLength={VENDOR_INVOICE_NUMBER_MAX_LENGTH}
+            editable={!isSaving}
+          />
           <LoginInput
             label="Amount"
             required
@@ -167,16 +175,6 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
               {visibleAmountError}
             </Text>
           )}
-          <LoginInput
-            label="Vendor Invoice Number"
-            required
-            placeholder="Enter vendor invoice number"
-            value={vendorInvoiceNumber}
-            onChangeText={setVendorInvoiceNumber}
-            autoCapitalize="characters"
-            maxLength={VENDOR_INVOICE_NUMBER_MAX_LENGTH}
-            editable={!isSaving}
-          />
           <DateInput
             label="Due Date"
             required
@@ -186,11 +184,7 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
             minimumDate={startOfToday()}
             disabled={isSaving}
           />
-          {/* Read-only: set by the PO and the account, and every new invoice starts as Created. */}
-          <ReadOnlyField label="Project" value={purchaseOrder.data?.project ?? ''} />
-          <ReadOnlyField label="Purchase Order" value={poName} />
-          <ReadOnlyField label="Account" value={company?.name ?? ''} />
-          <ReadOnlyField label="Status" value={NEW_INVOICE_STATUS} />
+          {/* Invoice Number, Project, Purchase Order, Account and Status aren't shown: Salesforce sets them. */}
 
           {/* collapsable={false}: see LoginInput. */}
           <View style={styles.buttons} collapsable={false}>
@@ -245,19 +239,6 @@ function SummaryRow({
   );
 }
 
-function ReadOnlyField({ label, value }: { label: string; value: string }): React.JSX.Element {
-  return (
-    <View style={styles.readOnlyField}>
-      <Text style={styles.readOnlyLabel}>{label}</Text>
-      <View style={styles.readOnlyBox}>
-        <Text style={styles.readOnlyValue} numberOfLines={1}>
-          {value.trim() || EMPTY_VALUE}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -286,33 +267,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 20,
     color: welcomeColors.textPrimary,
-  },
-  readOnlyField: {
-    marginBottom: 14,
-  },
-  // Same label and box as LoginInput, greyed out.
-  readOnlyLabel: {
-    fontFamily: fontFamily.semiBold,
-    fontWeight: '600',
-    fontSize: 11,
-    lineHeight: 16.5,
-    color: welcomeColors.textPrimary,
-    marginBottom: 6,
-  },
-  readOnlyBox: {
-    height: 44,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: welcomeColors.inputBorder,
-    backgroundColor: welcomeColors.background,
-    paddingHorizontal: 12,
-    justifyContent: 'center',
-  },
-  readOnlyValue: {
-    fontFamily: fontFamily.regular,
-    fontWeight: '400',
-    fontSize: 12,
-    color: welcomeColors.textSecondary,
   },
   buttons: {
     flexDirection: 'row',

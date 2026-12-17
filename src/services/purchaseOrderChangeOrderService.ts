@@ -7,6 +7,7 @@ import {
 } from '../types';
 import { PurchaseOrderLedgerEntry } from '../types/purchaseOrder';
 import { optionalBalanceDue, toNumber } from '../utils/toNumber';
+import { loadChangeOrderApprovalStatuses, rememberChangeOrderApprovalStatus } from './changeOrderApprovalStore';
 import { changeOrderSource } from './changeOrderSourceStore';
 import { salesforceSend } from './salesforceClient';
 
@@ -19,6 +20,7 @@ export interface PurchaseOrderChangeOrders {
 
 function toChangeOrder(record: ChangeOrderApiRecord, index: number): PurchaseOrderLedgerEntry {
   const source = changeOrderSource(record.id, record.source);
+  rememberChangeOrderApprovalStatus(record.id, record.approvalStatus);
   return {
     id: record.id || `change-order-${index}`,
     name: record.name?.trim() || '',
@@ -57,10 +59,14 @@ export async function fetchPurchaseOrderChangeOrders(
   poId: string,
 ): Promise<PurchaseOrderChangeOrders> {
   const payload: PurchaseOrderChangeOrdersApiPayload = { accountId, poId };
-  const data = await salesforceSend<PurchaseOrderChangeOrdersApiResponse>(
-    { method: 'post', url: SALESFORCE_PURCHASE_ORDER_CHANGE_ORDERS_URL, data: payload },
-    DEFAULT_ERROR_MESSAGE,
-  );
+  // The saved approval statuses, read in alongside: the change orders' stages depend on them.
+  const [data] = await Promise.all([
+    salesforceSend<PurchaseOrderChangeOrdersApiResponse>(
+      { method: 'post', url: SALESFORCE_PURCHASE_ORDER_CHANGE_ORDERS_URL, data: payload },
+      DEFAULT_ERROR_MESSAGE,
+    ),
+    loadChangeOrderApprovalStatuses(),
+  ]);
   if (!data.success) {
     // A PO signed only by the subcontractor ("Signed", not yet "Signed by both
     // sides") can't have change orders or invoices yet: show none, not an error.

@@ -2,9 +2,11 @@ import { SALESFORCE_BID_ITEMS_URL, SALESFORCE_BID_UPDATE_URL, SALESFORCE_BIDS_UR
 import {
   addBidLineItem,
   completeBid,
+  deleteBidLineItem,
   fetchBidDetail,
   fetchBids,
   HOME_BIDS_LIMIT,
+  updateBidLineItem,
 } from '../src/services/bidService';
 import { salesforceGet, salesforceSend } from '../src/services/salesforceClient';
 import {
@@ -301,6 +303,82 @@ describe('addBidLineItem', () => {
 
     await expect(addBidLineItem(ACCOUNT, 'bid-b2', { ...item, description: ' ' })).rejects.toThrow('description');
     await expect(addBidLineItem(ACCOUNT, 'bid-won', item)).rejects.toThrow('This bid is won and can no longer be changed.');
+    expect(mockedSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateBidLineItem', () => {
+  it('sends the new description and amount, and moves the total by the difference', async () => {
+    // The sandbox's response to this request (its offerPrice isn't the new amount).
+    mockedSend.mockResolvedValue({
+      success: true,
+      message: 'Bid line item updated successfully.',
+      bidItem: {
+        id: 'a6PQL00000ANGEP2A5',
+        itemDescription: 'HVAC TEST 23 installation and maintenance',
+        offerPrice: 250,
+        isActive: true,
+      },
+    });
+    await fetchBids(ACCOUNT, 'all');
+
+    const updated = await updateBidLineItem(ACCOUNT, 'a6QQL000000rDK52AM', 'a6PQL00000ANGEP2A5', {
+      description: ' HVAC TEST 23 installation and maintenance ',
+      amount: 20000,
+    });
+
+    expect(mockedSend).toHaveBeenCalledWith(
+      {
+        method: 'patch',
+        url: SALESFORCE_BID_ITEMS_URL,
+        data: {
+          bidItemId: 'a6PQL00000ANGEP2A5',
+          itemDescription: 'HVAC TEST 23 installation and maintenance',
+          amount: 20000,
+        },
+      },
+      expect.any(String),
+    );
+    expect(updated.lineItems[0]).toEqual({
+      id: 'a6PQL00000ANGEP2A5',
+      description: 'HVAC TEST 23 installation and maintenance',
+      amount: 20000,
+    });
+    // 57,000 - 25,000 + 20,000
+    expect(updated.total).toBe(52000);
+  });
+
+  it("throws Salesforce's message when it refuses, changing nothing", async () => {
+    mockedSend.mockResolvedValue({ success: false, message: 'Invalid bidItemId.' });
+    await fetchBids(ACCOUNT, 'all');
+
+    await expect(
+      updateBidLineItem(ACCOUNT, 'a6QQL000000rDK52AM', 'a6PQL00000ANGEP2A5', { description: 'X', amount: 1 }),
+    ).rejects.toThrow('Invalid bidItemId.');
+    await expect(fetchBidDetail(ACCOUNT, 'a6QQL000000rDK52AM')).resolves.toMatchObject({ total: 57000 });
+  });
+});
+
+describe('deleteBidLineItem', () => {
+  it('deletes the item in Salesforce and takes it off the total', async () => {
+    mockedSend.mockResolvedValue({ success: true, message: 'Bid line item deleted successfully.' });
+    await fetchBids(ACCOUNT, 'all');
+
+    const updated = await deleteBidLineItem(ACCOUNT, 'a6QQL000000rDK52AM', 'a6PQL00000ANIeP2AX');
+
+    expect(mockedSend).toHaveBeenCalledWith(
+      { method: 'delete', url: SALESFORCE_BID_ITEMS_URL, data: { bidItemId: 'a6PQL00000ANIeP2AX' } },
+      expect.any(String),
+    );
+    expect(updated.lineItems.map((item) => item.id)).toEqual(['a6PQL00000ANGEP2A5']);
+    expect(updated.total).toBe(25000);
+  });
+
+  it('refuses an unknown item or a closed bid without calling Salesforce', async () => {
+    await fetchBids(ACCOUNT, 'all');
+
+    await expect(deleteBidLineItem(ACCOUNT, 'a6QQL000000rDK52AM', 'nope')).rejects.toThrow('could not be found');
+    await expect(deleteBidLineItem(ACCOUNT, 'bid-won', 'x')).rejects.toThrow('can no longer be changed');
     expect(mockedSend).not.toHaveBeenCalled();
   });
 });

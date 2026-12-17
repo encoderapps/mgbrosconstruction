@@ -137,7 +137,7 @@ export type ComplianceDocumentDetails =
 export interface ComplianceDocumentUpload {
   accountId: string;
   type: ComplianceDocumentType;
-  /** The picked PDF or JPG, base64-encoded. */
+  /** The picked PDF, JPG or PNG, base64-encoded. */
   fileBase64: string;
   /** A signed date for a W9 or MSA; effective and expiration dates for General Liability or Workers' Comp. */
   dates: SubcontractorDocumentUploadDates;

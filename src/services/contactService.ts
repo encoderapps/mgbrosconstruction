@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { SALESFORCE_CONTACT_URL } from '../constants/config';
+import { SALESFORCE_CONTACT_URL, SALESFORCE_PATCH_CONTACT_URL } from '../constants/config';
 import { CreateContactApiPayload, CreateContactResponse, UpdateContactApiPayload } from '../types';
 import { salesforceRequest } from './salesforceClient';
 
@@ -35,7 +35,7 @@ export function createContact(payload: CreateContactApiPayload): Promise<CreateC
   return sendContactRequest('post', SALESFORCE_CONTACT_URL, payload);
 }
 
-/** Updates an existing Salesforce Contact (PATCH /contact/{contactId}). */
+/** Updates an existing Salesforce Contact (PATCH /patchcontact/{contactId}). */
 export function updateContact(contactId: string, payload: UpdateContactApiPayload): Promise<CreateContactResponse> {
-  return sendContactRequest('patch', `${SALESFORCE_CONTACT_URL}/${encodeURIComponent(contactId)}`, payload);
+  return sendContactRequest('patch', `${SALESFORCE_PATCH_CONTACT_URL}/${encodeURIComponent(contactId)}`, payload);
 }

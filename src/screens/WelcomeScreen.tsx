@@ -10,6 +10,9 @@ import { AuthStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Welcome'>;
 
+/** The Customer and Employee options are hidden until those flows exist; set to true to show them again. */
+const SHOW_CUSTOMER_AND_EMPLOYEE = false;
+
 export function WelcomeScreen({ navigation }: Props): React.JSX.Element {
   const handleSubcontractor = (): void => {
     navigation.navigate('SubcontractorLogin');
@@ -51,19 +54,23 @@ export function WelcomeScreen({ navigation }: Props): React.JSX.Element {
             onPress={handleSubcontractor}
           />
 
-          <RoleCard
-            title="Customer"
-            description="View projects, invoices, payments and communicate with MG Bros. Construction."
-            icon={<UserIcon size={32} color={welcomeColors.accent} />}
-            onPress={handleCustomer}
-          />
+          {SHOW_CUSTOMER_AND_EMPLOYEE && (
+            <>
+              <RoleCard
+                title="Customer"
+                description="View projects, invoices, payments and communicate with MG Bros. Construction."
+                icon={<UserIcon size={32} color={welcomeColors.accent} />}
+                onPress={handleCustomer}
+              />
 
-          <RoleCard
-            title="Employee"
-            description="View schedules, timesheets, tasks and communicate with MG Bros. Construction."
-            icon={<BriefcaseIcon size={32} color={welcomeColors.accent} />}
-            onPress={handleEmployee}
-          />
+              <RoleCard
+                title="Employee"
+                description="View schedules, timesheets, tasks and communicate with MG Bros. Construction."
+                icon={<BriefcaseIcon size={32} color={welcomeColors.accent} />}
+                onPress={handleEmployee}
+              />
+            </>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -101,11 +101,45 @@ export interface CreateContactApiPayload {
   LastName: string;
   Email: string;
   Phone: string;
-  Address: string;
+  /** e.g. "Jr."; empty when there's none. */
+  Suffix: string;
+  /**
+   * The whole address on one line, e.g. "7 Evergreen Terrace, Denver, Colorado, 80207":
+   * the API saves it as is and returns it as `address`.
+   */
+  MailingStreet: string;
 }
 
 /** The update (PATCH) contact API takes the same body as create. */
 export type UpdateContactApiPayload = CreateContactApiPayload;
+
+/** GET /getprofile/{accountId} and PATCH /updateprofile/{accountId}: the subcontractor's company profile. */
+export interface ProfileApiResponse {
+  success: boolean;
+  message?: string | null;
+  accountId?: string | null;
+  company?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  /** One line, e.g. "850 Lincoln Street, Denver, 80203, United States" (no state). */
+  companyAddress?: string | null;
+}
+
+export interface ProfileAddressApiPayload {
+  street: string;
+  city: string;
+  /** The full state name, e.g. "Colorado". */
+  state: string;
+  postalCode: string;
+  country: string;
+}
+
+export interface UpdateProfileApiPayload {
+  email: string;
+  phone: string;
+  company: string;
+  companyAddress: ProfileAddressApiPayload;
+}
 
 export interface CreateContactResponse {
   success: boolean;
@@ -116,6 +150,8 @@ export interface CreateContactResponse {
   accountName: string | null;
   phone: string | null;
   email: string | null;
+  /** The saved one-line address (the update API returns it), e.g. "7 Evergreen Terrace, Denver, Colorado, 80207". */
+  address?: string | null;
 }
 
 export type InvoicesView = 'recent' | 'all';
@@ -182,6 +218,8 @@ export interface PurchaseOrderListChangeOrderApiRecord {
   name: string | null;
   status: string | null;
   totalAmount: number | null;
+  /** See ChangeOrderDetailApiRecord.approvalStatus. */
+  approvalStatus?: string | null;
   source?: string | null;
   /** The name (not Id) of the PO it belongs to. */
   purchaseOrderName: string | null;
@@ -360,6 +398,23 @@ export interface SignChangeOrderApiResponse {
   signedDate?: string | null;
 }
 
+/** POST /subcontractor/submitchangeorderapproval request body. */
+export interface SubmitChangeOrderApprovalApiPayload {
+  accountId: string;
+  changeOrderId: string;
+}
+
+export interface SubmitChangeOrderApprovalApiResponse {
+  success: boolean;
+  /** e.g. "MyJob Change Order submitted for approval successfully." */
+  message?: string | null;
+  /** The change order's status, e.g. "Draft". */
+  status?: string | null;
+  changeOrderId?: string | null;
+  /** e.g. "Pending". */
+  approvalStatus?: string | null;
+}
+
 /**
  * POST /createjobchangeorder request body. Dates are YYYY-MM-DD.
  * poId and accountId are required by the API ("poId and accountId are
@@ -519,6 +574,8 @@ export interface ChangeOrderDetailApiRecord {
   /** The number typed in, e.g. "87827388"; not shown. */
   changeOrderNo?: string | null;
   status: string | null;
+  /** e.g. "Pending" once approval is requested (the status stays "Draft"), when the API sends it. */
+  approvalStatus?: string | null;
   /** See ChangeOrderApiRecord.source. */
   source?: string | null;
   description: string | null;
@@ -537,6 +594,8 @@ export interface ChangeOrderApiRecord {
   changeOrderNo?: string | null;
   /** e.g. "Signed by Both Parties", "Draft". */
   status: string | null;
+  /** See ChangeOrderDetailApiRecord.approvalStatus. */
+  approvalStatus?: string | null;
   description: string | null;
   amount: number | string | null;
   /** "Change Order" (from a job) or "My Change Order" (made in this app); decides the Add Line Item form. */
@@ -958,12 +1017,31 @@ export interface BidLineItemApiPayload {
   offerPrice: number;
 }
 
-/** POST /bid-items/ response: the saved line item. */
+/** POST /bid-items/ response: the saved line item. Also PATCH /bid-items/'s ("Bid line item updated successfully."). */
 export interface BidLineItemCreateApiResponse {
   success: boolean;
   /** e.g. "Bid line item created successfully." */
   message?: string | null;
   bidItem?: BidLineItemApiRecord | null;
+}
+
+/** PATCH /bid-items/ body: changes a line item's description and amount. */
+export interface BidLineItemUpdateApiPayload {
+  bidItemId: string;
+  itemDescription: string;
+  /** In dollars. */
+  amount: number;
+}
+
+/** DELETE /bid-items/ body: removes a line item. */
+export interface BidLineItemDeleteApiPayload {
+  bidItemId: string;
+}
+
+/** DELETE /bid-items/ response. */
+export interface BidLineItemDeleteApiResponse {
+  success: boolean;
+  message?: string | null;
 }
 
 /** One of the account's saved ACH bank accounts, in GET /ach/subcontractor/v1/. */

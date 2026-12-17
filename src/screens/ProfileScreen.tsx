@@ -1,16 +1,22 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { AuthPrimaryButton } from '../components/AuthPrimaryButton';
+import { getContactDisplayName } from '../components/ContactsSection';
 import { DeleteAccountModal } from '../components/DeleteAccountModal';
 import { HomeHeader } from '../components/HomeHeader';
 import { ChevronRightIcon } from '../assets/icons';
 import { fontFamily, portalColors, radius, shadows, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
 import { EMPTY_VALUE } from '../constants/display';
+import { useContacts } from '../context/ContactsContext';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
+import { useAsyncResource } from '../hooks/useAsyncResource';
 import { useLogout } from '../hooks/useLogout';
+import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn';
 import { deleteSubcontractorAccount } from '../services/deleteAccountService';
+import { fetchProfile } from '../services/profileService';
 import { formatPhoneNumber } from '../utils/formatPhoneNumber';
 import { getInitials } from '../utils/signature';
 
@@ -20,22 +26,46 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'Profile'>;
 /** The user icon in the header opens this: the logged-in subcontractor's details. */
 export function ProfileScreen({ navigation }: Props): React.JSX.Element {
   const { company } = useSubcontractorSession();
+  const { contacts } = useContacts();
   const { confirmLogout, logout } = useLogout();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  // The login response's companyName is the subcontractor's display name.
-  const name = company?.name ?? '';
+  const accountId = company?.accountId;
+  // The profile API (GET /getprofile/{accountId}); reloaded when coming back from Update Profile.
+  const loadProfile = useCallback(() => fetchProfile(accountId ?? ''), [accountId]);
+  const { data: profile, status, reload, refresh } = useAsyncResource(accountId ? loadProfile : null);
+  useRefreshOnReturn(refresh);
+  // The login response has no contact id: the user's own contact is the one with their login email.
+  const loginEmail = company?.email?.trim().toLowerCase() ?? '';
+  const ownContact = loginEmail ? contacts.find((contact) => contact.email.toLowerCase() === loginEmail) : undefined;
+  // The profile API has no person's name: the contact's name when found, else the company's.
+  const companyName = profile?.company || company?.name || '';
+  const name = (ownContact && getContactDisplayName(ownContact)) || companyName;
+  const phone = profile?.phone || company?.phone;
 
+  // The profile API's values; the login response's until it loads (or if it fails).
   const infoRows = [
-    { label: 'Email', value: company?.email },
-    { label: 'Phone', value: company?.phone && formatPhoneNumber(company.phone) },
-    { label: 'Company', value: company?.name },
-    { label: 'Address', value: company?.address },
+    { label: 'Email', value: profile?.email || company?.email },
+    { label: 'Phone', value: phone && formatPhoneNumber(phone) },
+    { label: 'Company', value: companyName },
+    { label: 'Address', value: profile?.companyAddress || company?.address },
   ];
 
-  // const handleUpdateProfile = (): void => {
-  //   // There's no profile update API yet.
-  //   Alert.alert('Update Profile', 'Updating your profile is coming soon.');
-  // };
+  // Saved with the update profile API (PATCH /updateprofile/{accountId}).
+  const handleUpdateProfile = (): void => {
+    if (profile) {
+      navigation.navigate('UpdateProfile', { profile });
+      return;
+    }
+    Alert.alert(
+      'Unable to update profile',
+      status === 'error' || !accountId
+        ? 'Your profile could not be loaded. Please try again.'
+        : 'Your profile is still loading. Please try again in a moment.',
+    );
+    if (status === 'error') {
+      reload();
+    }
+  };
 
   const handleLogout = (): void => confirmLogout();
 
@@ -80,6 +110,15 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
           <Text style={styles.role}>Subcontractor</Text>
         </View>
 
+        {status === 'loading' && !profile && (
+          <ActivityIndicator style={styles.loading} color={welcomeColors.loginButton} />
+        )}
+        {status === 'error' && !profile && (
+          <Pressable onPress={reload} accessibilityRole="button" style={styles.errorRow}>
+            <Text style={styles.errorText}>Unable to load your latest profile. Tap to retry.</Text>
+          </Pressable>
+        )}
+
         <View style={styles.infoCard}>
           {infoRows.map((row, index) => (
             <View key={row.label} style={[styles.infoRow, index > 0 && styles.infoRowDivider]}>
@@ -90,7 +129,7 @@ export function ProfileScreen({ navigation }: Props): React.JSX.Element {
         </View>
 
         <View style={styles.actions}>
-          {/* <AuthPrimaryButton title="Update Profile" onPress={handleUpdateProfile} /> */}
+          <AuthPrimaryButton title="Update Profile" onPress={handleUpdateProfile} />
           <Pressable
             onPress={handleLogout}
             style={({ pressed }) => [styles.outlineButton, pressed && styles.pressed]}
@@ -175,6 +214,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: welcomeColors.textSecondary,
     marginTop: 2,
+  },
+  loading: {
+    marginBottom: 12,
+  },
+  errorRow: {
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  errorText: {
+    fontFamily: fontFamily.regular,
+    fontWeight: '400',
+    fontSize: 13,
+    color: portalColors.danger,
+    textAlign: 'center',
   },
   infoCard: {
     backgroundColor: welcomeColors.cardBackground,
