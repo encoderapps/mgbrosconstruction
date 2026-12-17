@@ -6,7 +6,7 @@ import { fontFamily, radius, toneColors, welcomeColors } from '../theme';
 import { PurchaseOrderDetail, PurchaseOrderLedgerEntry } from '../types/purchaseOrder';
 import { formatCurrency } from '../utils/formatCurrency';
 import { calculatePurchaseOrderTotals, invoiceBalanceDue } from '../utils/purchaseOrderLedger';
-import { isHidden, statusTone } from '../utils/purchaseOrderStatus';
+import { isNewStatus, statusTone } from '../utils/purchaseOrderStatus';
 import { DataTable, DataTableColumn } from './DataTable';
 
 type PurchaseOrderLedgerProps = {
@@ -144,8 +144,8 @@ export function PurchaseOrderLedger({
       />
       <DataTable
         columns={ledgerColumns('Change Order', onOpenChangeOrder)}
-        // "Hide" change orders aren't shown (numbered after leaving them out).
-        rows={withIndex((purchaseOrder.changeOrders ?? []).filter((entry) => !isHidden(entry.status)))}
+        // Change orders with the status "New" aren't shown (numbered after leaving them out).
+        rows={withIndex((purchaseOrder.changeOrders ?? []).filter((entry) => !isNewStatus(entry.status)))}
         getRowKey={(entry) => entry.id}
         emptyText="No change orders for this purchase order."
         status={purchaseOrder.changeOrders ? 'success' : 'error'}

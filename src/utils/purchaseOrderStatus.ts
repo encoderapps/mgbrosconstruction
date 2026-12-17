@@ -22,9 +22,10 @@ export function isRejected(status: string): boolean {
   return /\brejected\b/i.test(status);
 }
 
-/** A change order the backend marks "Hide": it's left out of the PO's change order table. */
-export function isHidden(status: string): boolean {
-  return /^\s*hidden?\s*$/i.test(status);
+/** A change order with the status "New": it's left out of the signed PO's change order table. */
+export function isNewStatus(status: string | null | undefined): boolean {
+  // Letters only, so stray spaces or invisible characters from Salesforce (e.g. "New\u200B") still match.
+  return (status ?? '').replace(/[^a-z]/gi, '').toLowerCase() === 'new';
 }
 
 /** An invoice that has been paid in part: "Partially Paid". */
