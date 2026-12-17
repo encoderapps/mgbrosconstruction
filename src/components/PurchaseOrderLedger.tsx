@@ -6,7 +6,7 @@ import { fontFamily, radius, toneColors, welcomeColors } from '../theme';
 import { PurchaseOrderDetail, PurchaseOrderLedgerEntry } from '../types/purchaseOrder';
 import { formatCurrency } from '../utils/formatCurrency';
 import { calculatePurchaseOrderTotals, invoiceBalanceDue } from '../utils/purchaseOrderLedger';
-import { statusTone } from '../utils/purchaseOrderStatus';
+import { isHidden, statusTone } from '../utils/purchaseOrderStatus';
 import { DataTable, DataTableColumn } from './DataTable';
 
 type PurchaseOrderLedgerProps = {
@@ -59,41 +59,29 @@ function ledgerColumns(nameLabel: string, onOpen: (entry: PurchaseOrderLedgerEnt
 }
 
 /**
- * The invoice table: invoice number (opens it, when onOpen is given), vendor
- * invoice number, status, amount, balance due and project (the invoice's own,
- * else the PO's). Wider than a phone, it scrolls sideways.
+ * The invoice table: vendor number, amount, balance due, status and the BK
+ * record's invoice number (opens it, when onOpen is given). Wider than a
+ * phone, it scrolls sideways.
  */
-function invoiceColumns(
-  poProject: string,
-  onOpen?: (invoice: PurchaseOrderLedgerEntry) => void,
-): DataTableColumn<LedgerRow>[] {
+function invoiceColumns(onOpen?: (invoice: PurchaseOrderLedgerEntry) => void): DataTableColumn<LedgerRow>[] {
   return [
     {
-      key: 'name',
-      label: 'Invoice Number',
-      width: 104,
-      isLink: !!onOpen,
-      getValue: (invoice) => invoice.name,
-      onPress: onOpen,
-    },
-    {
       key: 'vendorInvoiceNumber',
-      label: 'Vendor Invoice Number',
-      width: 126,
-      getValue: (invoice) => invoice.vendorInvoiceNumber ?? '',
+      label: 'Vendor Number',
+      width: 96,
+      getValue: (invoice) => invoice.vendorInvoiceNumber || EMPTY_VALUE,
     },
-    { key: 'status', label: 'Status', width: 78, getValue: (invoice) => invoice.status, getColor: statusColor },
     {
       key: 'amount',
       label: 'Amount',
-      width: 84,
+      width: 80,
       align: 'right',
       getValue: (invoice) => formatCurrency(invoice.amount, true),
     },
     {
       key: 'balanceDue',
       label: 'Balance Due',
-      width: 92,
+      width: 84,
       align: 'right',
       getValue: (invoice) => {
         const balance = invoiceBalanceDue(invoice);
@@ -101,10 +89,23 @@ function invoiceColumns(
       },
     },
     {
-      key: 'projectName',
-      label: 'Project',
-      width: 160,
-      getValue: (invoice) => invoice.projectName || poProject || EMPTY_VALUE,
+      key: 'status',
+      label: 'Status',
+      // Fits "Partially Paid"; the extra space keeps it clear of the right-aligned balance before it.
+      width: 92,
+      spacingBefore: 12,
+      getValue: (invoice) => invoice.status || EMPTY_VALUE,
+      getColor: statusColor,
+    },
+    {
+      key: 'name',
+      label: 'BK Records',
+      // Fits a full number (e.g. "BR-000027379"); grows into any spare room so the header fills the card.
+      width: 96,
+      grow: true,
+      isLink: !!onOpen,
+      getValue: (invoice) => invoice.name || EMPTY_VALUE,
+      onPress: onOpen,
     },
   ];
 }
@@ -143,7 +144,8 @@ export function PurchaseOrderLedger({
       />
       <DataTable
         columns={ledgerColumns('Change Order', onOpenChangeOrder)}
-        rows={withIndex(purchaseOrder.changeOrders ?? [])}
+        // "Hide" change orders aren't shown (numbered after leaving them out).
+        rows={withIndex((purchaseOrder.changeOrders ?? []).filter((entry) => !isHidden(entry.status)))}
         getRowKey={(entry) => entry.id}
         emptyText="No change orders for this purchase order."
         status={purchaseOrder.changeOrders ? 'success' : 'error'}
@@ -158,7 +160,7 @@ export function PurchaseOrderLedger({
         onAction={onAddInvoice}
       />
       <DataTable
-        columns={invoiceColumns(purchaseOrder.project, onOpenInvoice)}
+        columns={invoiceColumns(onOpenInvoice)}
         rows={withIndex(purchaseOrder.invoices ?? [])}
         getRowKey={(entry) => entry.id}
         emptyText="No invoices for this purchase order."

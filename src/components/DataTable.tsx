@@ -16,6 +16,11 @@ export interface DataTableColumn<Row> {
    */
   grow?: boolean;
   align?: 'left' | 'right';
+  /**
+   * Extra room before this column, on top of the usual gap: e.g. after a
+   * right-aligned amount, so it doesn't run into this column's left-aligned text.
+   */
+  spacingBefore?: number;
   /** Lets long text wrap onto more lines within the column's width (otherwise one line, cut off). */
   wrap?: boolean;
   /** Shown in the link style (blue, medium weight), like a record name. */
@@ -72,7 +77,10 @@ export function DataTable<Row>({
   if (status !== 'success') {
     return <TableStatusMessage status={status} errorText={errorText} onRetry={onRetry} />;
   }
-  const widthOf = (column: DataTableColumn<Row>) => (fitWidth ? fittedColumnWidth(column) : columnWidth(column));
+  const widthOf = (column: DataTableColumn<Row>) => [
+    fitWidth ? fittedColumnWidth(column) : columnWidth(column),
+    column.spacingBefore !== undefined && { marginLeft: column.spacingBefore },
+  ];
   // Wrapping only when the table can't scroll to show the rest, or the column asks for it.
   const linesOf = (column: DataTableColumn<Row>) => (fitWidth || column.wrap ? undefined : 1);
   // Multi-line cells start at the top so a row's texts line up.

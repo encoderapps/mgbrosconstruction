@@ -22,6 +22,11 @@ export function isRejected(status: string): boolean {
   return /\brejected\b/i.test(status);
 }
 
+/** A change order the backend marks "Hide": it's left out of the PO's change order table. */
+export function isHidden(status: string): boolean {
+  return /^\s*hidden?\s*$/i.test(status);
+}
+
 /** An invoice that has been paid in part: "Partially Paid". */
 export function isPartiallyPaid(status: string): boolean {
   return /\bpartial(?:ly)?\b/i.test(status);
