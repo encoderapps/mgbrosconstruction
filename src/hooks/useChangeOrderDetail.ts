@@ -3,7 +3,7 @@ import { useSubcontractorSession } from '../context/SubcontractorSessionContext'
 import { fetchChangeOrderDetail } from '../services/changeOrderService';
 import { fetchPurchaseOrderChangeOrders } from '../services/purchaseOrderChangeOrderService';
 import { fetchPurchaseOrderDetail } from '../services/purchaseOrderDetailService';
-import type { ChangeOrderPdfContext } from '../services/purchaseOrderPdfService';
+import { ChangeOrderPdfContext, removeSignatureCertificatePage } from '../services/purchaseOrderPdfService';
 import { ChangeOrderDetail, ChangeOrderSummary } from '../types/changeOrder';
 import { PurchaseOrderLineItem, SignatureOnFile } from '../types/purchaseOrder';
 import { previousSignedChangeOrders } from '../utils/changeOrder';
@@ -37,6 +37,8 @@ export function useChangeOrderDetail(poId: string, summary: ChangeOrderSummary):
               // Best-effort: without them the PDF just lists no earlier change orders.
               fetchPurchaseOrderChangeOrders(accountId, poId).catch(() => null),
             ]);
+            // Older builds saved the signed copy with a signature certificate page at its end.
+            const storedPdf = findSignedChangeOrderPdf(purchaseOrder.signedChangeOrderFiles, changeOrder.name);
             return {
               changeOrder,
               purchaseOrderLineItems: purchaseOrder.lineItems,
@@ -51,7 +53,7 @@ export function useChangeOrderDetail(poId: string, summary: ChangeOrderSummary):
                 ...(purchaseOrder.signatureOnFile?.name && { vendorContactName: purchaseOrder.signatureOnFile.name }),
               },
               signatureOnFile: purchaseOrder.signatureOnFile,
-              signedPdfBase64: findSignedChangeOrderPdf(purchaseOrder.signedChangeOrderFiles, changeOrder.name),
+              signedPdfBase64: storedPdf && (await removeSignatureCertificatePage(storedPdf)),
             };
           }
         : null,

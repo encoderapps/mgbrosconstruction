@@ -4,11 +4,7 @@ import { PurchaseOrder } from '../types/purchaseOrder';
 import { formatCurrency } from '../utils/formatCurrency';
 import { DataTable, DataTableColumn } from './DataTable';
 
-function getColumns(
-  onOrderPress: (order: PurchaseOrder) => void,
-  showStatus: boolean,
-  showProjectAndTotal: boolean,
-): DataTableColumn<PurchaseOrder>[] {
+function getColumns(onOrderPress: (order: PurchaseOrder) => void, showStatus: boolean): DataTableColumn<PurchaseOrder>[] {
   const columns: DataTableColumn<PurchaseOrder>[] = [
     {
       key: 'name',
@@ -19,26 +15,14 @@ function getColumns(
       onPress: onOrderPress,
     },
     { key: 'status', label: 'Status', width: 128, getValue: (order) => order.status },
-    ...(showProjectAndTotal
-      ? [
-          { key: 'projectName', label: 'Project', width: 180, getValue: (order: PurchaseOrder) => order.projectName },
-          {
-            key: 'totalAmount',
-            label: 'Total Amount',
-            width: 100,
-            grow: true,
-            getValue: (order: PurchaseOrder) => formatCurrency(order.totalAmount),
-          },
-        ]
-      : [
-          {
-            key: 'paidAmount',
-            label: 'Paid Amount',
-            width: 90,
-            getValue: (order: PurchaseOrder) => formatCurrency(order.paidAmount),
-          },
-          { key: 'vendor', label: 'Vendor', width: 160, grow: true, getValue: (order: PurchaseOrder) => order.vendor },
-        ]),
+    { key: 'projectName', label: 'Project', width: 180, getValue: (order) => order.projectName },
+    {
+      key: 'totalAmount',
+      label: 'Amount',
+      width: 100,
+      grow: true,
+      getValue: (order) => formatCurrency(order.totalAmount),
+    },
   ];
   return showStatus ? columns : columns.filter((column) => column.key !== 'status');
 }
@@ -49,10 +33,8 @@ type PurchaseOrdersTableProps = {
   onRetry: () => void;
   /** Tapping a purchase order's name opens its details. */
   onOrderPress: (order: PurchaseOrder) => void;
-  /** Off when the table already sits under its status, e.g. on the Purchase Orders screen. */
+  /** Off when the table already sits under its status. */
   showStatus?: boolean;
-  /** Project and Total Amount in place of Paid Amount and Vendor, as on the Purchase Orders screen. */
-  showProjectAndTotal?: boolean;
 };
 
 export function PurchaseOrdersTable({
@@ -61,12 +43,8 @@ export function PurchaseOrdersTable({
   onRetry,
   onOrderPress,
   showStatus = true,
-  showProjectAndTotal = false,
 }: PurchaseOrdersTableProps): React.JSX.Element {
-  const columns = useMemo(
-    () => getColumns(onOrderPress, showStatus, showProjectAndTotal),
-    [onOrderPress, showStatus, showProjectAndTotal],
-  );
+  const columns = useMemo(() => getColumns(onOrderPress, showStatus), [onOrderPress, showStatus]);
   return (
     <DataTable
       columns={columns}

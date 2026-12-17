@@ -1,4 +1,16 @@
-import { PDFDocument, PDFFont, PDFImage, PDFPage, RGB, StandardFonts, rgb } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDocument,
+  PDFFont,
+  PDFImage,
+  PDFObject,
+  PDFPage,
+  PDFRawStream,
+  RGB,
+  StandardFonts,
+  decodePDFRawStream,
+  rgb,
+} from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import RNFS from 'react-native-fs';
 import { MG_BROS_LOGO_PNG_BASE64 } from '../assets/pdf/mgBrosLogoPng';
@@ -956,4 +968,49 @@ export async function writePurchaseOrderPdf(purchaseOrderName: string, base64: s
 
 export function deletePurchaseOrderPdf(path: string): void {
   RNFS.unlink(path).catch(() => undefined);
+}
+
+/** "Signature Certificate" as Helvetica text hex, as older builds drew it. */
+const CERTIFICATE_HEADING_HEX = Array.from('Signature Certificate', (char) =>
+  char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'),
+).join('');
+
+function pageContentText(doc: PDFDocument, page: PDFPage): string {
+  const contents = page.node.Contents();
+  const streams: (PDFObject | undefined)[] =
+    contents instanceof PDFArray ? contents.asArray().map((entry) => doc.context.lookup(entry)) : [contents];
+  return streams
+    .map((stream) => {
+      if (!(stream instanceof PDFRawStream)) {
+        return '';
+      }
+      try {
+        return Array.from(decodePDFRawStream(stream).decode(), (byte) => String.fromCharCode(byte)).join('');
+      } catch {
+        return '';
+      }
+    })
+    .join('\n');
+}
+
+/**
+ * A stored signed change order PDF without the "Signature Certificate" page
+ * that older builds added at its end; any other PDF comes back unchanged.
+ */
+export async function removeSignatureCertificatePage(base64: string): Promise<string> {
+  try {
+    const doc = await PDFDocument.load(base64);
+    const lastIndex = doc.getPageCount() - 1;
+    if (lastIndex < 1) {
+      return base64;
+    }
+    const text = pageContentText(doc, doc.getPage(lastIndex)).toUpperCase().replace(/\s+/g, '');
+    if (!text.includes(CERTIFICATE_HEADING_HEX) && !text.includes('SIGNATURE CERTIFICATE'.replace(/\s/g, ''))) {
+      return base64;
+    }
+    doc.removePage(lastIndex);
+    return await doc.saveAsBase64();
+  } catch {
+    return base64;
+  }
 }
