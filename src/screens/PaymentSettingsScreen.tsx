@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { EMPTY_VALUE } from '../constants/display';
@@ -24,7 +24,7 @@ import { DUE_DATE_TERM_DAYS, DUE_DATE_TERMS } from '../constants/paymentSettings
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { usePaymentSettings } from '../hooks/usePaymentSettings';
 import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn';
-import { downloadAchPdf, updateDueDateTerm } from '../services/paymentSettingsService';
+import { updateDueDateTerm } from '../services/paymentSettingsService';
 import { AccountPaymentTerm, AchInfo, DueDateTerm, PaymentSettings } from '../types/paymentSettings';
 import { maskBankNumber } from '../utils/bankAccount';
 import { toDateOnlyString } from '../utils/dateValidation';
@@ -53,7 +53,6 @@ export function PaymentSettingsScreen({ navigation }: Props): React.JSX.Element 
   const accountId = useSubcontractorSession().company?.accountId;
   const { data: settings, status, reload, refresh, setData } = usePaymentSettings();
   const [isSavingDueDate, setIsSavingDueDate] = useState(false);
-  const [isOpeningPdf, setIsOpeningPdf] = useState(false);
   // Back from the ACH screens: show the bank details just saved.
   useRefreshOnReturn(refresh);
 
@@ -71,20 +70,10 @@ export function PaymentSettingsScreen({ navigation }: Props): React.JSX.Element 
     }
   };
 
-  const openAchForm = async (ach: AchInfo): Promise<void> => {
-    if (!ach.pdf) {
-      navigation.navigate('AchFormPreview', { ach });
-      return;
-    }
-    setIsOpeningPdf(true);
-    try {
-      const path = await downloadAchPdf(ach.pdf);
-      navigation.navigate('DocumentViewer', { fileName: ach.pdf.fileName, path });
-    } catch (error) {
-      Alert.alert('Unable to open the ACH form', error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      setIsOpeningPdf(false);
-    }
+  // Always the form the app generates: filled in from these details and signed with the
+  // registration (MSA) signature and full name. Salesforce's stored copy (ach.pdf) isn't signed.
+  const openAchForm = (ach: AchInfo): void => {
+    navigation.navigate('AchFormPreview', { ach });
   };
 
   const renderAch = (ach: AchInfo | null): React.JSX.Element => (
@@ -125,9 +114,8 @@ export function PaymentSettingsScreen({ navigation }: Props): React.JSX.Element 
           {/* The latest ACH form PDF from Salesforce (or, when it has none, one generated from these details). */}
           <Pressable
             onPress={() => openAchForm(ach)}
-            disabled={isOpeningPdf}
             hitSlop={6}
-            style={({ pressed }) => [styles.fileLink, (pressed || isOpeningPdf) && styles.pressed]}
+            style={({ pressed }) => [styles.fileLink, pressed && styles.pressed]}
             accessibilityRole="link"
             accessibilityLabel="Open the ACH form"
           >
@@ -135,7 +123,6 @@ export function PaymentSettingsScreen({ navigation }: Props): React.JSX.Element 
             <Text style={styles.fileLinkText} numberOfLines={1}>
               {ach.pdf?.fileName ?? 'ACH Form'}
             </Text>
-            {isOpeningPdf && <ActivityIndicator size="small" color={welcomeColors.link} />}
           </Pressable>
         </>
       )}

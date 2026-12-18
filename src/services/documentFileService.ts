@@ -2,7 +2,12 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import RNFS from 'react-native-fs';
 import FileViewer from 'react-native-file-viewer';
-import { detectDocumentFileType, documentFileTypeFromPath, DocumentFileType } from '../utils/documentFileType';
+import {
+  detectDocumentFileType,
+  documentFileTypeFromPath,
+  DocumentFileType,
+  normalizeBase64,
+} from '../utils/documentFileType';
 import { fetchSalesforceAccessToken, getStoredSalesforceAccessToken } from './salesforceAuthService';
 
 /** Saved documents go in Downloads/<this folder> on Android 10+. */
@@ -62,8 +67,9 @@ export async function writeDocumentToCache({ fileName, contentBase64 }: Document
   const directory = `${RNFS.CachesDirectoryPath}/documents`;
   await RNFS.mkdir(directory);
   // Named for what the file really is, so the viewer and Downloads treat a JPG as a JPG.
-  const path = `${directory}/${toSafeFileName(fileName, detectDocumentFileType(contentBase64).extension)}`;
-  await RNFS.writeFile(path, contentBase64, 'base64');
+  const content = normalizeBase64(contentBase64);
+  const path = `${directory}/${toSafeFileName(fileName, detectDocumentFileType(content).extension)}`;
+  await RNFS.writeFile(path, content, 'base64');
   return path;
 }
 

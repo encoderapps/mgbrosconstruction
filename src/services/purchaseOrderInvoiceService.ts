@@ -1,4 +1,8 @@
-import { SALESFORCE_CREATE_INVOICE_URL, SALESFORCE_QUERY_URL } from '../constants/config';
+import {
+  MY_JOB_PURCHASE_ORDER_ID_PREFIX,
+  SALESFORCE_CREATE_INVOICE_URL,
+  SALESFORCE_QUERY_URL,
+} from '../constants/config';
 import { CreateInvoiceApiPayload, CreateInvoiceApiResponse, SoqlQueryResponse } from '../types';
 import {
   CreatedPurchaseOrderInvoice,
@@ -42,6 +46,14 @@ export function parseInvoiceAmount(value: string): number | null {
   return amount > 0 ? amount : null;
 }
 
+/** Whether a PO Id is a MyJob purchase order's (sent as myJobPurchaseOrderId) rather than a Job purchase order's. */
+export function isMyJobPurchaseOrderId(poId: string): boolean {
+  return poId.startsWith(MY_JOB_PURCHASE_ORDER_ID_PREFIX);
+}
+
+/** Trimmed text, or '' for null/undefined. */
+const text = (value: string | null | undefined): string => value?.trim() ?? '';
+
 /**
  * Creates an invoice (status Created) on one of the account's signed purchase orders
  * (POST /bookkeeping/invoice/create) and returns it as created. Throws an
@@ -74,12 +86,16 @@ export async function createPurchaseOrderInvoice(
     throw new Error('The due date cannot be in the past.');
   }
 
+  const notes = input.notes?.trim();
   const payload: CreateInvoiceApiPayload = {
-    jobPurchaseOrderId: input.poId,
+    ...(isMyJobPurchaseOrderId(input.poId)
+      ? { myJobPurchaseOrderId: input.poId }
+      : { jobPurchaseOrderId: input.poId }),
     accountId,
     invoiceAmount: amount,
     vendorNumber: vendorInvoiceNumber,
     dueDate: input.dueDate,
+    ...(notes ? { notes } : {}),
   };
   const data = await salesforceSend<CreateInvoiceApiResponse>(
     { method: 'post', url: SALESFORCE_CREATE_INVOICE_URL, data: payload },
@@ -88,12 +104,14 @@ export async function createPurchaseOrderInvoice(
   if (!data.success) {
     throw new Error(data.message || DEFAULT_ERROR_MESSAGE);
   }
-  const invoice = data.invoice;
+  // The invoice's fields are at the top level; older responses nested them in `invoice`.
+  const legacy = data.invoice;
   return {
-    id: invoice?.id ?? '',
-    invoiceNumber: invoice?.invoiceNumber?.trim() ?? '',
-    vendorInvoiceNumber: invoice?.vendorInvoiceNumber?.trim() || vendorInvoiceNumber,
-    status: invoice?.status?.trim() || NEW_INVOICE_STATUS,
-    dueDate: invoice?.dueDate || input.dueDate,
+    id: text(data.invoiceId) || text(data.bookkeepingRecordId) || text(legacy?.id),
+    invoiceNumber: text(data.invoiceNumber) || text(data.bookkeepingRecordNumber) || text(legacy?.invoiceNumber),
+    vendorInvoiceNumber:
+      text(data.vendorInvoiceNumber) || text(legacy?.vendorInvoiceNumber) || vendorInvoiceNumber,
+    status: text(data.status) || text(legacy?.status) || NEW_INVOICE_STATUS,
+    dueDate: text(data.dueDate) || text(legacy?.dueDate) || input.dueDate,
   };
 }

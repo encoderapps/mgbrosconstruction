@@ -31,16 +31,24 @@ function newInvoice(overrides: Partial<NewPurchaseOrderInvoice> = {}): NewPurcha
 /** The API's response for a created invoice. */
 function createdResponse(overrides: Record<string, unknown> = {}) {
   return {
+    isNewBookkeepingRecord: false,
+    bookkeepingRecordNumber: 'BR-000027390',
+    bookkeepingRecordId: 'a0nQL00000GkUl3YAF',
+    bookkeepingProductAmount: 150.0,
+    dueDate: '2026-12-19',
+    date: '2026-10-15',
+    invoiceAmount: 150,
+    jobPurchaseOrderName: 'Job-PO#0001156',
+    jobPurchaseOrderId: PO_ID,
+    purchaseOrderType: 'Job Purchase Order',
+    status: 'Created',
+    recordType: 'Bill',
+    vendorInvoiceNumber: 'INV-0017655',
+    invoiceNumber: 'BR-000027390',
+    invoiceId: 'a0nQL00000GkUl3YAF',
+    message: 'Invoice and Bookkeeping Product created successfully.',
     success: true,
-    message: 'Invoice created successfully',
-    invoice: {
-      status: 'Created',
-      dueDate: '2026-12-19',
-      vendorInvoiceNumber: 'INV-0017655',
-      invoiceNumber: 'BR-000027390',
-      id: 'a0nQL00000GkUl3YAF',
-      ...overrides,
-    },
+    ...overrides,
   };
 }
 
@@ -120,6 +128,39 @@ describe('createPurchaseOrderInvoice', () => {
         headers: expect.objectContaining({ Authorization: 'Bearer token' }),
       }),
     );
+  });
+
+  it('sends a MyJob purchase order as myJobPurchaseOrderId, with the notes', async () => {
+    const MY_JOB_PO_ID = 'a6bQL000001vu6XYAQ';
+    respondWith(createdResponse({ jobPurchaseOrderId: MY_JOB_PO_ID, purchaseOrderType: 'MyJob Purchase Order' }));
+
+    await create(newInvoice({ poId: MY_JOB_PO_ID, notes: '  First invoice testing ' }));
+    expect(mockedAxiosRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          myJobPurchaseOrderId: MY_JOB_PO_ID,
+          accountId: ACCOUNT_ID,
+          invoiceAmount: 150,
+          vendorNumber: 'INV-0017655',
+          dueDate: '2026-12-19',
+          notes: 'First invoice testing',
+        },
+      }),
+    );
+  });
+
+  it('still reads the older response, with the invoice nested', async () => {
+    respondWith({
+      success: true,
+      invoice: { id: 'a0n1', invoiceNumber: 'BR-1', vendorInvoiceNumber: 'INV-0017655', status: 'Created', dueDate: '2026-12-19' },
+    });
+    await expect(create(newInvoice())).resolves.toEqual({
+      id: 'a0n1',
+      invoiceNumber: 'BR-1',
+      vendorInvoiceNumber: 'INV-0017655',
+      status: 'Created',
+      dueDate: '2026-12-19',
+    });
   });
 
   it('falls back to what was sent, as Created, when the API returns no invoice', async () => {

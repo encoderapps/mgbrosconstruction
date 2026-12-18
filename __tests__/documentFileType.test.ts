@@ -1,4 +1,4 @@
-import { detectDocumentFileType, documentFileTypeFromPath } from '../src/utils/documentFileType';
+import { detectDocumentFileType, documentFileTypeFromPath, normalizeBase64 } from '../src/utils/documentFileType';
 
 describe('detectDocumentFileType', () => {
   it('tells a JPG and a PNG from their first bytes, and takes anything else as a PDF', () => {
@@ -23,5 +23,15 @@ describe('documentFileTypeFromPath', () => {
     expect(documentFileTypeFromPath('/cache/documents/scan.JPEG')).toMatchObject({ extension: 'jpg' });
     expect(documentFileTypeFromPath('/cache/documents/coi.png')).toMatchObject({ extension: 'png' });
     expect(documentFileTypeFromPath('/cache/documents/GL - 2026.pdf')).toMatchObject({ extension: 'pdf', isImage: false });
+  });
+});
+
+describe('normalizeBase64', () => {
+  it('drops a data URI prefix and whitespace, so a prefixed JPG is still seen as a JPG', () => {
+    const prefixed = 'data:image/jpeg;base64,/9j/4AAQ\nSkZJRg ==';
+    expect(normalizeBase64(prefixed)).toBe('/9j/4AAQSkZJRg==');
+    expect(detectDocumentFileType(prefixed).extension).toBe('jpg');
+    expect(detectDocumentFileType('  data:image/png;base64,iVBORw0KGgoAAAA').extension).toBe('png');
+    expect(detectDocumentFileType('JVBERi0xLjQK').extension).toBe('pdf');
   });
 });

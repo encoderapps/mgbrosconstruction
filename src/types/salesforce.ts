@@ -271,6 +271,14 @@ export interface PurchaseOrderDetailApiResponse {
       country: string | null;
     } | null;
     totalAmount: number | null;
+    /**
+     * The PO amount to show and calculate with, e.g. 1145 (in place of totalAmount):
+     * the total is this plus the approved change orders, less the invoices.
+     */
+    contractedAmount?: number | string | null;
+    /** The approved change orders' total, e.g. 970; poDetails may include their line items too. */
+    changeOrderAmount?: number | string | null;
+    /** Every line item: the PO's own first, then (in some responses) the change orders', with nothing to tell them apart. */
     poDetails: PurchaseOrderLineItemApiRecord[] | null;
     /**
      * A JSON array serialised as an HTML-escaped string
@@ -609,38 +617,77 @@ export interface SoqlQueryResponse<SObject> {
   records: SObject[];
 }
 
-/** POST /bookkeeping/invoice/create request body. The API creates the invoice as Draft. */
-export interface CreateInvoiceApiPayload {
-  jobPurchaseOrderId: string;
+/**
+ * POST /bookkeeping/invoice/create request body. The PO goes in the field for
+ * its kind: myJobPurchaseOrderId for a MyJob purchase order, else
+ * jobPurchaseOrderId. The API creates the invoice as Created.
+ */
+export type CreateInvoiceApiPayload = (
+  | { myJobPurchaseOrderId: string; jobPurchaseOrderId?: never }
+  | { jobPurchaseOrderId: string; myJobPurchaseOrderId?: never }
+) & {
   accountId: string;
   /** In dollars. */
   invoiceAmount: number;
-  /** The subcontractor's own invoice number, e.g. "INV-0017655". */
+  /** The subcontractor's own invoice number, e.g. "INV-TEST-1001". */
   vendorNumber: string;
   /** YYYY-MM-DD. */
   dueDate: string;
-  /** Optional; the app doesn't ask for it. */
+  /** Optional; left out when empty. */
   notes?: string;
-}
+};
 
+/**
+ * POST /bookkeeping/invoice/create response: the new bookkeeping record (the
+ * invoice), flat. Salesforce may send amounts as text, e.g. "70.00".
+ */
 export interface CreateInvoiceApiResponse {
   success: boolean;
-  /** e.g. "Invoice created successfully". */
+  /** e.g. "Invoice and Bookkeeping Product created successfully." */
   message?: string | null;
+  isNewBookkeepingRecord?: boolean | null;
+  /** The bookkeeping record, e.g. "BR-000027455" / "a1kQL0000f0y6VNYAY" (same as invoiceNumber / invoiceId). */
+  bookkeepingRecordNumber?: string | null;
+  bookkeepingRecordId?: string | null;
+  bookkeepingProductAmount?: number | string | null;
+  bookkeepingProductNumber?: string | null;
+  bookkeepingProductId?: string | null;
+  /** YYYY-MM-DD. */
+  dueDate?: string | null;
+  /** YYYY-MM-DD: when the invoice was created. */
+  date?: string | null;
+  poInvoiceBalanceDue?: number | string | null;
+  poInvoicePaidAmount?: number | string | null;
+  balanceDue?: number | string | null;
+  paidAmount?: number | string | null;
+  /** What's left to invoice on the PO after this invoice. */
+  availableAmount?: number | string | null;
+  alreadyInvoicedAmount?: number | string | null;
+  poTotalAmount?: number | string | null;
+  invoiceAmount?: number | string | null;
+  /** e.g. "Job-PO#0001156" or "J-PO#0000009". */
+  jobPurchaseOrderName?: string | null;
+  jobPurchaseOrderId?: string | null;
+  /** "Job Purchase Order" or "MyJob Purchase Order". */
+  purchaseOrderType?: string | null;
+  /** e.g. "Created", "Partially Paid", "Paid". */
+  status?: string | null;
+  /** e.g. "Bill". */
+  recordType?: string | null;
+  vendorInvoiceNumber?: string | null;
+  /** Assigned by Salesforce, e.g. "BR-000027455". */
+  invoiceNumber?: string | null;
+  invoiceId?: string | null;
+  /** The older response shape, with the invoice nested; still read as a fallback. */
   invoice?: {
     id?: string | null;
-    /** Assigned by Salesforce, e.g. "INV-000004661". */
     invoiceNumber?: string | null;
     vendorInvoiceNumber?: string | null;
     status?: string | null;
-    /** YYYY-MM-DD. */
     dueDate?: string | null;
-    /** ISO timestamp, e.g. "2026-10-15T00:00:00.000Z". */
-    createdDate?: string | null;
-    poId?: string | null;
-    opportunityId?: string | null;
   } | null;
 }
+
 
 /**
  * One of a PO's invoices: a bookkeeping record, with the same fields as

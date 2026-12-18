@@ -11,12 +11,20 @@ const JPG: DocumentFileType = { extension: 'jpg', mimeType: 'image/jpeg', isImag
 const PNG: DocumentFileType = { extension: 'png', mimeType: 'image/png', isImage: true };
 
 /**
+ * Plain base64: without a "data:image/jpeg;base64," prefix (some records are
+ * stored with one) or the line breaks and spaces base64 may be wrapped with.
+ */
+export function normalizeBase64(content: string): string {
+  return content.replace(/^\s*data:[^,]*,/i, '').replace(/\s+/g, '');
+}
+
+/**
  * What a document's file really is, from its first bytes (base64): a JPG
  * starts "/9j/" and a PNG "iVBORw0KGgo"; anything else is taken as a PDF. Its
  * name can't be trusted: the server may call an uploaded JPG "….pdf".
  */
 export function detectDocumentFileType(contentBase64: string): DocumentFileType {
-  const start = contentBase64.trimStart();
+  const start = normalizeBase64(contentBase64.slice(0, 200));
   if (start.startsWith('/9j/')) {
     return JPG;
   }

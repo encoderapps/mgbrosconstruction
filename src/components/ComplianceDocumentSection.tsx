@@ -10,7 +10,8 @@ type ComplianceDocumentSectionProps = {
   document: ComplianceDocument;
   /** Draws a divider above the section (all but the first). */
   showDivider: boolean;
-  onOpen: (document: ComplianceDocument) => void;
+  /** Left out to keep the name and facts as plain text, so only the file link opens anything. */
+  onOpen?: (document: ComplianceDocument) => void;
   /** Opens the latest file in the viewer (which has its own download button). */
   onOpenFile: (file: ComplianceDocumentFile) => void;
   /** The file being opened, if any (one at a time across the list). */
@@ -21,8 +22,8 @@ type ComplianceDocumentSectionProps = {
 
 /**
  * One document in the Documents list: its name, key facts and latest file.
- * The name and facts open the document's own screen (to view or download any
- * version); the file link opens the latest file, to read it and download it.
+ * With onOpen, the name and facts open the document's own screen; without it
+ * they're plain text. The file link opens the latest file, to read it and download it.
  */
 export function ComplianceDocumentSection({
   document,
@@ -38,17 +39,18 @@ export function ComplianceDocumentSection({
   const latestFile = document.current ?? document.previousVersions[0] ?? null;
   const isBusy = !!latestFile && busyFileId === latestFile.id;
   const summary = getDocumentSummary(document.type, document.current);
-  const open = (): void => onOpen(document);
+  const open = onOpen && ((): void => onOpen(document));
 
   return (
     <View style={[styles.section, showDivider && styles.divider]}>
       <View style={styles.header}>
         <Pressable
           onPress={open}
+          disabled={!open}
           hitSlop={4}
           style={({ pressed }) => [styles.titleButton, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={`Open ${label}`}
+          accessibilityRole={open ? 'button' : 'header'}
+          accessibilityLabel={open ? `Open ${label}` : label}
         >
           <View style={styles.iconWrapper}>
             <Icon size={16} color={welcomeColors.accent} />
@@ -70,9 +72,10 @@ export function ComplianceDocumentSection({
 
       <Pressable
         onPress={open}
+        disabled={!open}
         style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityHint={`Opens ${label}`}
+        accessibilityRole={open ? 'button' : undefined}
+        accessibilityHint={open ? `Opens ${label}` : undefined}
       >
         {summary.length > 0 ? (
           summary.map((row) => (

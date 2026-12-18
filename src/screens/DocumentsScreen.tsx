@@ -18,16 +18,12 @@ import { canAddDocument } from '../utils/complianceDocument';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Documents'>;
 
-/** Home → Documents: the company's W9, General Liability, Workers' Comp and MSA, each opening its own screen. */
+/** Home → Documents: the company's W9, General Liability, Workers' Comp and MSA, with its details and a link that opens its latest file. */
 export function DocumentsScreen({ navigation }: Props): React.JSX.Element {
   const { data: documents, status, reload, refresh } = useComplianceDocuments();
   const { busyFileId, openFile } = useDocumentFileActions();
   // Coming back from an upload shows the new copy.
   useRefreshOnReturn(refresh);
-
-  const openDocument = (document: ComplianceDocument): void => {
-    navigation.navigate('DocumentDetails', { documentType: document.type });
-  };
 
   const addDocument = (document: ComplianceDocument): void => {
     // The MSA is signed in the app (no file or date to enter); the others are uploaded.
@@ -70,7 +66,6 @@ export function DocumentsScreen({ navigation }: Props): React.JSX.Element {
             key={document.type}
             document={document}
             showDivider={index > 0}
-            onOpen={openDocument}
             onOpenFile={openFile}
             busyFileId={busyFileId}
             onAdd={canAddDocument(document) ? addDocument : undefined}

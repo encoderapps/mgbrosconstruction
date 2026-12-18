@@ -19,11 +19,20 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'DocumentViewer'>;
  */
 export function DocumentViewerScreen({ navigation, route }: Props): React.JSX.Element {
   const { fileName, path } = route.params;
-  const isImage = documentFileTypeFromPath(path).isImage;
+  // Shown as a picture when it's a JPG or PNG, or when the PDF viewer can't open it (e.g. a photo saved under a PDF name).
+  const [isImage, setIsImage] = useState(() => documentFileTypeFromPath(path).isImage);
   const [hasError, setHasError] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const handlePdfError = useCallback(
+    (error: object) => {
+      console.warn(`${fileName} isn't a PDF the viewer can open; showing it as a picture:`, error);
+      setIsImage(true);
+    },
+    [fileName],
+  );
+
+  const handleImageError = useCallback(
     (error: object) => {
       console.error(`Failed to render ${fileName}:`, error);
       setHasError(true);
@@ -82,7 +91,7 @@ export function DocumentViewerScreen({ navigation, route }: Props): React.JSX.El
                 source={{ uri: `file://${path}` }}
                 style={styles.image}
                 resizeMode="contain"
-                onError={({ nativeEvent }) => handlePdfError(nativeEvent)}
+                onError={({ nativeEvent }) => handleImageError(nativeEvent)}
                 accessibilityLabel={fileName}
               />
             </ScrollView>

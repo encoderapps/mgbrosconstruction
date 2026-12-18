@@ -4,11 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthCard } from '../components/AuthCard';
 import { CurrentDocumentCard } from '../components/CurrentDocumentCard';
+import { DocumentFieldsCard } from '../components/DocumentFieldsCard';
 import { DocumentStatusMessage } from '../components/DocumentStatusMessage';
 import { HomeHeader } from '../components/HomeHeader';
 import { InfoNote } from '../components/InfoNote';
 import { LoadStateMessage } from '../components/LoadStateMessage';
-import { PreviousVersionsCard } from '../components/PreviousVersionsCard';
 import { ArrowLeftIcon } from '../assets/icons';
 import { fontFamily, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
@@ -20,7 +20,7 @@ import { getDocumentStatus, isInsuranceCertificate } from '../utils/complianceDo
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'DocumentDetails'>;
 
-/** Home → Documents → one document: its current copy, status and previous versions. */
+/** Home → Documents → one document: its details (e.g. a W9's tax details), current copy, status and previous versions. */
 export function DocumentDetailsScreen({ navigation, route }: Props): React.JSX.Element {
   const { documentType } = route.params;
   const companyName = useSubcontractorSession().company?.name;
@@ -45,6 +45,15 @@ export function DocumentDetailsScreen({ navigation, route }: Props): React.JSX.E
     const isCertificate = isInsuranceCertificate(documentType);
     return (
       <>
+        {document.current && (
+          <DocumentFieldsCard
+            type={documentType}
+            file={document.current}
+            isBusy={busyFileId === document.current.id}
+            isDisabled={busyFileId !== null}
+            onOpen={openFile}
+          />
+        )}
         {document.current ? (
           <CurrentDocumentCard
             type={documentType}
@@ -59,14 +68,7 @@ export function DocumentDetailsScreen({ navigation, route }: Props): React.JSX.E
             <DocumentStatusMessage status={getDocumentStatus(documentType, null)} />
           </AuthCard>
         )}
-        {document.previousVersions.length > 0 && (
-          <PreviousVersionsCard
-            versions={document.previousVersions}
-            busyFileId={busyFileId}
-            onOpen={openFile}
-            onDownload={downloadFile}
-          />
-        )}
+        {/* Previous versions are hidden for now (PreviousVersionsCard). */}
         <InfoNote>
           {isCertificate
             ? 'When a new certificate is added, the previous one is moved to history.'

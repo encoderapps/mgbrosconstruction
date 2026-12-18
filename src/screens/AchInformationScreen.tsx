@@ -122,8 +122,8 @@ export function AchInformationScreen({ navigation, route }: Props): React.JSX.El
         accountNumber,
         routingNumber,
       });
-      // The success screen; replacing this form, so Back returns to Payment Settings (whose ACH Form link opens the PDF).
-      navigation.replace('AchFormGenerated', { ach });
+      // The generated ACH form PDF, filled in; replacing this form, so Back returns to Payment Settings.
+      navigation.replace('AchFormPreview', { ach });
     } catch (error) {
       setIsSaving(false);
       Alert.alert('Unable to save', error instanceof Error ? error.message : 'Please try again.');

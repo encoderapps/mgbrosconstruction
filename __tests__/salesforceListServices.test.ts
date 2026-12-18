@@ -492,6 +492,46 @@ describe('fetchPurchaseOrderDetail', () => {
     expect(detail.paymentTerms).toEqual([{ id: 'term-0', percentage: 25, description: '', amount: 200 }]);
   });
 
+  it("shows only the PO's own line items when poDetails also holds the change orders'", async () => {
+    const item = (category: string, amount: number) => ({
+      unitPrice: amount, quantity: 1, productOrService: 'Service', description: null, category, amount,
+    });
+    const respond = (changeOrderAmount: number | null, poDetails: ReturnType<typeof item>[]) =>
+      mockedGet.mockResolvedValue({
+        success: true,
+        purchaseOrder: {
+          id: 'a1w1', name: 'Job-PO#0001159', status: 'Signed', project: null, projectAddress: null,
+          totalAmount: 275, changeOrderAmount, poDetails, paymentTerms: null,
+        },
+      });
+    const all = [item('Framing Service', 110), item('Framing Service', 165), item('Carpet Service', 100), item('Architect', 870)];
+
+    respond(970, all);
+    let detail = await fetchPurchaseOrderDetail('001ACCOUNT', 'a1w1');
+    expect(detail.lineItems.map((lineItem) => lineItem.amount)).toEqual([110, 165]);
+    expect(detail.totalAmount).toBe(275);
+
+    // Totals that don't add up to PO + change orders: every item is kept.
+    respond(500, all);
+    detail = await fetchPurchaseOrderDetail('001ACCOUNT', 'a1w1');
+    expect(detail.lineItems).toHaveLength(4);
+    respond(null, all.slice(0, 2));
+    detail = await fetchPurchaseOrderDetail('001ACCOUNT', 'a1w1');
+    expect(detail.lineItems).toHaveLength(2);
+  });
+
+  it('uses contractedAmount as the PO amount when the API sends it', async () => {
+    mockedGet.mockResolvedValue({
+      success: true,
+      purchaseOrder: {
+        id: 'a1w1', name: 'Job-PO#0001159', status: 'Signed', project: null, projectAddress: null,
+        totalAmount: 275, contractedAmount: 1145, changeOrderAmount: 970, poDetails: [], paymentTerms: null,
+      },
+    });
+    const detail = await fetchPurchaseOrderDetail('001ACCOUNT', 'a1w1');
+    expect(detail.totalAmount).toBe(1145);
+  });
+
   it('coerces numeric strings in line items and treats unparseable values as 0', async () => {
     mockedGet.mockResolvedValue({
       success: true,

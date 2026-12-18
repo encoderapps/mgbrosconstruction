@@ -24,6 +24,7 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'AddPurchaseOrderInvoice
 
 const VENDOR_INVOICE_NUMBER_MAX_LENGTH = 40;
 const AMOUNT_MAX_LENGTH = 15;
+const NOTES_MAX_LENGTH = 1000;
 
 /**
  * "Add Invoice" on a signed purchase order: amount, the subcontractor's invoice
@@ -40,6 +41,7 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
   const [amount, setAmount] = useState('');
   const [vendorInvoiceNumber, setVendorInvoiceNumber] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [notes, setNotes] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   // Set as soon as Save is tapped, so a double tap can't send the invoice twice.
   const isSubmittingRef = useRef(false);
@@ -86,7 +88,7 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
     try {
       const invoice = await createPurchaseOrderInvoice(
         company.accountId,
-        { poId, amount, vendorInvoiceNumber, dueDate },
+        { poId, amount, vendorInvoiceNumber, dueDate, notes },
         remainingAmount,
       );
       // The purchase order reloads when it's shown again, so the invoice appears in its table.
@@ -183,6 +185,15 @@ export function AddPurchaseOrderInvoiceScreen({ navigation, route }: Props): Rea
             onChange={setDueDate}
             minimumDate={startOfToday()}
             disabled={isSaving}
+          />
+          <LoginInput
+            label="Notes"
+            placeholder="Enter notes (optional)"
+            value={notes}
+            onChangeText={setNotes}
+            multiline
+            maxLength={NOTES_MAX_LENGTH}
+            editable={!isSaving}
           />
           {/* Invoice Number, Project, Purchase Order, Account and Status aren't shown: Salesforce sets them. */}
 

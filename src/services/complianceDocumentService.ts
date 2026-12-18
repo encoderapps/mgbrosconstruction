@@ -14,6 +14,7 @@ import { ComplianceDocument, ComplianceDocumentFile, ComplianceDocumentType } fr
 import { isInsuranceCertificate } from '../utils/complianceDocument';
 import { timestampToLocalDate } from '../utils/dateValidation';
 import { salesforceGet, salesforceSend } from './salesforceClient';
+import { normalizeBase64 } from '../utils/documentFileType';
 
 /** The API's documentType (also each record's recordTypeName), lower-cased, → the app's document type. */
 const DOCUMENT_TYPES_BY_API_NAME: Record<string, ComplianceDocumentType> = {
@@ -55,7 +56,7 @@ function toComplianceDocumentFile(
     recordName: record.name?.trim() || record.id,
     fileName: toFileName(record),
     fileUrl: record.fileUrl || null,
-    contentBase64: record.fileContentBase64?.trim() || null,
+    contentBase64: normalizeBase64(record.fileContentBase64 ?? '') || null,
     fileSizeBytes: toFileSizeBytes(record),
     uploadedOn: timestampToLocalDate(record.uploadedOn),
     uploadedBy: record.uploadedBy?.trim() || null,

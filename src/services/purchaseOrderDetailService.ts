@@ -61,6 +61,40 @@ function toLineItem(record: PurchaseOrderLineItemApiRecord, index: number): Purc
   };
 }
 
+/** In whole cents, so amounts compare exactly. */
+const toCents = (amount: number): number => Math.round(amount * 100);
+
+/**
+ * The PO's own line items. The detail API's poDetails can also hold the
+ * approved change orders' items (after the PO's own, with no field to tell
+ * them apart), so its total is the PO amount plus changeOrderAmount. When it
+ * is, only the leading items that add up to the PO amount are the PO's; in
+ * any other case every item is kept.
+ */
+export function purchaseOrderOwnLineItems(
+  items: PurchaseOrderLineItem[],
+  poAmount: number | null | undefined,
+  changeOrderAmount: number | null | undefined,
+): PurchaseOrderLineItem[] {
+  const poCents = toCents(poAmount ?? 0);
+  const changeOrderCents = toCents(changeOrderAmount ?? 0);
+  const allCents = items.reduce((sum, item) => sum + toCents(item.amount), 0);
+  if (poCents <= 0 || changeOrderCents <= 0 || allCents !== poCents + changeOrderCents) {
+    return items;
+  }
+  let runningCents = 0;
+  for (let index = 0; index < items.length; index += 1) {
+    runningCents += toCents(items[index].amount);
+    if (runningCents === poCents) {
+      return items.slice(0, index + 1);
+    }
+    if (runningCents > poCents) {
+      break;
+    }
+  }
+  return items;
+}
+
 type PurchaseOrderApiRecord = NonNullable<PurchaseOrderDetailApiResponse['purchaseOrder']>;
 
 /** The registration signature the API returns with the PO, or null when it doesn't return a complete one. */
@@ -127,7 +161,12 @@ export async function fetchPurchaseOrderDetail(accountId: string, poId: string):
   const cityLine = [address?.city, [address?.state, address?.postalCode].filter(Boolean).join(' ')]
     .filter(Boolean)
     .join(', ');
-  const lineItems = (po.poDetails ?? []).map(toLineItem);
+  // Only the PO's own items, so PO Details adds up to the PO amount.
+  const lineItems = purchaseOrderOwnLineItems(
+    (po.poDetails ?? []).map(toLineItem),
+    po.totalAmount,
+    toNumber(po.changeOrderAmount),
+  );
   const signatureOnFile = toSignatureOnFile(po);
   // When the vendor has signed, the API's date of signing and its signature on file are the PO's signature.
   // Not po.signedDate: that's the registration signature's date, the same on every PO.
@@ -135,8 +174,9 @@ export async function fetchPurchaseOrderDetail(accountId: string, poId: string):
   const vendorSignedDate = hasVendorSigned ? po.vendorSignedDate || newestSignedFileDate(po) : null;
   const signedPdfBase64 = toSignedPdfBase64(po);
   const lineItemsTotal = lineItems.reduce((sum, item) => sum + item.amount, 0);
-  // Some POs report a total of 0 despite having priced line items; fall back to their sum.
-  const totalAmount = po.totalAmount || lineItemsTotal;
+  // The PO Amount is the API's contractedAmount; without one, its totalAmount. Some POs
+  // report a total of 0 despite having priced line items; fall back to their sum.
+  const totalAmount = toNumber(po.contractedAmount) || po.totalAmount || lineItemsTotal;
 
   return {
     id: po.id,

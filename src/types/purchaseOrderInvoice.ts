@@ -16,6 +16,8 @@ export interface NewPurchaseOrderInvoice {
   vendorInvoiceNumber: string;
   /** YYYY-MM-DD. */
   dueDate: string;
+  /** Optional notes; left out of the request when empty. */
+  notes?: string;
 }
 
 /** An invoice as the create API returns it. */

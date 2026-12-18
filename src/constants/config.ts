@@ -35,6 +35,12 @@ export const SALESFORCE_GET_PROFILE_URL = `${SALESFORCE_INSTANCE_URL}/services/a
 export const SALESFORCE_UPDATE_PROFILE_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/updateprofile`;
 export const SALESFORCE_INVOICES_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/bookkeeping/fetch`;
 /** POST: creates a Draft invoice (bookkeeping record) on one of the account's purchase orders. */
+/**
+ * Id prefix of a MyJob purchase order record (e.g. "a6bQL000001vu6XYAQ"), which
+ * the create-invoice API takes as myJobPurchaseOrderId; any other PO Id (a Job
+ * purchase order, "a1w…") goes as jobPurchaseOrderId.
+ */
+export const MY_JOB_PURCHASE_ORDER_ID_PREFIX = 'a6b';
 export const SALESFORCE_CREATE_INVOICE_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/bookkeeping/invoice/create/`;
 // Salesforce REST API SOQL query endpoint (not Apex REST).
 export const SALESFORCE_QUERY_URL = `${SALESFORCE_INSTANCE_URL}/services/data/v60.0/query`;
