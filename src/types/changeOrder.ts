@@ -68,10 +68,22 @@ export interface MyJobPurchaseOrderItem {
   label: string;
 }
 
+/** A category a change order's line item can use, from GET /accountcategories. */
+export interface AccountCategory {
+  /** e.g. "Plumbing Service". */
+  category: string;
+  /** Its service item, e.g. "Plumbing"; empty when it has none. */
+  serviceItem: string;
+  /** The account category's Id (sent with a "My Job Change Order" item); null if the API left it out. */
+  accountCategoryId: string | null;
+}
+
 /** What the Add Line Item form sends for a "My Job Change Order". Amounts in dollars. */
 export interface NewMyJobChangeOrderItem {
   /** The related Job Purchase Order item (optional); null when none was picked. */
   purchaseOrderItemId: string | null;
+  /** The chosen category's account category Id; null or left out when none was picked. */
+  accountCategoryId?: string | null;
   description: string;
   itemCost: number;
   itemPrice: number;

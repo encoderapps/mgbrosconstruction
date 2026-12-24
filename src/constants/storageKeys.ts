@@ -8,4 +8,6 @@ export const STORAGE_KEYS = {
   REGISTRATION_SIGNATURE_PREFIX: 'mg_construction_registration_signature_',
   /** The approval status of each change order submitted for approval (see changeOrderApprovalStore). */
   CHANGE_ORDER_APPROVAL_STATUSES: 'mg_construction_change_order_approval_statuses',
+  /** When each account's ACH form was signed in the app, by a hash of its bank details (see achFormSignatureStore). */
+  ACH_FORM_SIGNED_DATES: 'mg_construction_ach_form_signed_dates',
 } as const;

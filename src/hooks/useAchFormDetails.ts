@@ -1,19 +1,22 @@
 import { useMemo, useRef } from 'react';
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
-import { achFormFileName, generateAchFormPdf } from '../services/achFormPdfService';
+import { loadAchFormSignedDate } from '../services/achFormSignatureStore';
 import { fetchComplianceDocuments } from '../services/complianceDocumentService';
 import { fetchPurchaseOrderDetail } from '../services/purchaseOrderDetailService';
 import { fetchPurchaseOrders } from '../services/purchaseOrderService';
-import { writeDocumentToCache } from '../services/documentFileService';
 import { AchInfo } from '../types/paymentSettings';
 import { UserSignature } from '../types/signature';
 import { getInitials } from '../utils/signature';
 import { AsyncResource, useAsyncResource } from './useAsyncResource';
 
-export interface AchFormFile {
-  /** Where the PDF was written in the cache, for the viewer, saving, printing and sharing. */
-  path: string;
-  fileName: string;
+/** What the ACH form is drawn from, besides the bank details. */
+export interface AchFormDetails {
+  /** The Tax ID (EIN) given at registration; null when not known (the field is left blank). */
+  taxId: string | null;
+  /** The registration (MSA) signature to sign with; null when there's none on file. */
+  signature: UserSignature | null;
+  /** When the form (for these bank details) was signed in the app, YYYY-MM-DD; null until it's signed. */
+  signedDate: string | null;
 }
 
 /**
@@ -61,20 +64,23 @@ async function fetchRegisteredSignature(accountId: string): Promise<UserSignatur
 }
 
 /**
- * Builds the company's ACH form PDF for `ach` (business name and Tax ID from
- * registration, signed with the MSA signature and full name) and writes it to the cache (again whenever `ach` changes).
+ * What the company's ACH form for `ach` needs: the Tax ID from registration,
+ * the registration (MSA) signature to sign it with, and whether (and when) it
+ * has been signed. Loaded again whenever `ach` changes.
  */
-export function useAchFormFile(ach: AchInfo): AsyncResource<AchFormFile> {
+export function useAchFormDetails(ach: AchInfo): AsyncResource<AchFormDetails> {
   const { company, signature, setSignature } = useSubcontractorSession();
-  // Read when building, not a dependency: saving a fetched signature to the session mustn't build the form again.
+  // Read when loading, not a dependency: saving a fetched signature to the session mustn't load it all again.
   const signatureRef = useRef(signature);
   signatureRef.current = signature;
   const load = useMemo(
     () =>
       company
-        ? async (): Promise<AchFormFile> => {
-            const fileName = achFormFileName(company.name);
-            const taxId = await fetchRegisteredTaxId(company.accountId);
+        ? async (): Promise<AchFormDetails> => {
+            const [taxId, signedDate] = await Promise.all([
+              fetchRegisteredTaxId(company.accountId),
+              loadAchFormSignedDate(company.accountId, ach),
+            ]);
             // The login response may not include the signature: then fetch it, and keep it for the session.
             let signedWith = signatureRef.current?.imageBase64 ? signatureRef.current : null;
             if (!signedWith) {
@@ -85,8 +91,7 @@ export function useAchFormFile(ach: AchInfo): AsyncResource<AchFormFile> {
                 console.warn('No registration signature for the ACH form: none from login or the purchase order API.');
               }
             }
-            const contentBase64 = await generateAchFormPdf({ company, ach, taxId, signature: signedWith });
-            return { fileName, path: await writeDocumentToCache({ fileName, contentBase64 }) };
+            return { taxId, signature: signedWith, signedDate };
           }
         : null,
     [company, ach, setSignature],

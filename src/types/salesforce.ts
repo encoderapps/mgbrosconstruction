@@ -489,6 +489,8 @@ export interface AddMyJobChangeOrderItemApiPayload {
   changeOrderId: string;
   /** The related Job Purchase Order item; left out when none was picked. */
   purchaseOrderItemId?: string;
+  /** The chosen category's account category Id (from GET /accountcategories); left out when none was picked. */
+  accountCategoryId?: string;
   description: string;
   itemCost: number;
   itemPrice: number;
@@ -513,6 +515,31 @@ export interface MyJobPurchaseOrderItemsApiResponse {
   changeOrderId?: string | null;
   purchaseOrderId?: string | null;
   items: MyJobPurchaseOrderItemApiRecord[] | null;
+}
+
+/** One category in the GET /accountcategories response. */
+export interface AccountCategoryApiRecord {
+  /** The service item, e.g. "Plumbing". */
+  serviceName?: string | null;
+  serviceId?: string | null;
+  /** e.g. "Plumbing Service". */
+  categoryName?: string | null;
+  /** e.g. "Plumbing". */
+  categoryLabel?: string | null;
+  categoryId?: string | null;
+  accountCategoryId?: string | null;
+}
+
+/** GET /accountcategories?changeOrderId=… response: the categories a change order's line item can use. */
+export interface AccountCategoriesApiResponse {
+  success: boolean;
+  /** e.g. "Account categories fetched successfully." */
+  message?: string | null;
+  changeOrderType?: string | null;
+  changeOrderId?: string | null;
+  categoryNames?: string[] | null;
+  categories?: AccountCategoryApiRecord[] | null;
+  accountId?: string | null;
 }
 
 interface JobChangeOrderLineItemFields {

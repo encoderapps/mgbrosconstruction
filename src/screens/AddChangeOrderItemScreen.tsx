@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -10,11 +10,12 @@ import { SelectInput } from '../components/SelectInput';
 import { ChevronRightIcon } from '../assets/icons';
 import { fontFamily, radius, welcomeColors } from '../theme';
 import { AuthStackParamList } from '../navigation/types';
-import { SERVICE_ITEM_CATEGORIES, SERVICE_ITEM_OPTIONS } from '../constants/serviceItemCategories';
+// SERVICE_ITEM_CATEGORIES and SERVICE_ITEM_OPTIONS were used by the Service Item and
+// Category fields; Service Item is hidden and Category now comes from GET /accountcategories.
 import { useSubcontractorSession } from '../context/SubcontractorSessionContext';
 import { useBlockBackWhile } from '../hooks/useBlockBackWhile';
-import { addJobChangeOrderItem, addMyJobChangeOrderItem } from '../services/changeOrderService';
-import { ChangeOrderSummary } from '../types/changeOrder';
+import { addJobChangeOrderItem, addMyJobChangeOrderItem, fetchAccountCategories } from '../services/changeOrderService';
+import { AccountCategory, ChangeOrderSummary } from '../types/changeOrder';
 import { changeOrderKind } from '../utils/changeOrder';
 import { MAX_CURRENCY_AMOUNT, parseCurrencyInput, sanitizeCurrencyInput } from '../utils/currencyInput';
 import { formatCurrency } from '../utils/formatCurrency';
@@ -37,8 +38,9 @@ const INVALID_AMOUNT_MESSAGE = `greater than $0 and no more than ${formatCurrenc
 //   return parseCurrencyInput(trimmed);
 // }
 
-/** The Product picklist on a "Job Change Order" line item. */
-const PRODUCT_OPTIONS = ['Product', 'Service'];
+// The Product picklist on a "Job Change Order" line item. Hidden for now: every item is sent as "Service".
+// const PRODUCT_OPTIONS = ['Product', 'Service'];
+const DEFAULT_PRODUCT = 'Service';
 
 interface FormProps {
   accountId: string | undefined;
@@ -125,44 +127,40 @@ export function AddChangeOrderItemScreen({ navigation, route }: Props): React.JS
 }
 
 /**
- * Service Item → Category → Product (each narrowed by the one before),
- * Description and PO Cost (Markup and Cost are hidden for now).
+ * Category, Description and Amount (sent as the PO cost). The categories
+ * come from GET /accountcategories for this change order, and the chosen one's
+ * service item is sent with it. Service Item, Product, Markup and Cost are
+ * hidden for now: Product is always "Service", and Markup and Cost are 0.
  */
 function JobChangeOrderItemForm(props: FormProps): React.JSX.Element {
   const { poId, changeOrder, isSaving } = props;
-  const [serviceItem, setServiceItem] = useState('');
-  const [category, setCategory] = useState('');
-  const [product, setProduct] = useState('');
+  // Product is hidden for now; it keeps this value. The service item is the chosen category's.
+  const categoryField = useCategoryField(changeOrder.id);
+  const { category, isCategoryRequired } = categoryField;
+  const product = DEFAULT_PRODUCT;
   const [description, setDescription] = useState('');
   // Markup and Cost are hidden for now; 0 is sent for both.
   // const [markupText, setMarkupText] = useState('');
   // const [costText, setCostText] = useState('');
   const [poCostText, setPoCostText] = useState('');
 
-  const categories = SERVICE_ITEM_CATEGORIES[serviceItem] ?? [];
+  const serviceItem = categoryField.selected?.serviceItem ?? '';
 
-  const handleSelectServiceItem = (value: string): void => {
-    setServiceItem(value);
-    // A category picked for the previous service item may not belong to the new one.
-    if (!SERVICE_ITEM_CATEGORIES[value]?.includes(category)) {
-      setCategory('');
-    }
-  };
+  // Used by the Service Item field, which is hidden for now.
+  // const handleSelectServiceItem = (value: string): void => {
+  //   setServiceItem(value);
+  //   // A category picked for the previous service item may not belong to the new one.
+  //   if (!SERVICE_ITEM_CATEGORIES[value]?.includes(category)) {
+  //     setCategory('');
+  //   }
+  // };
 
   const handleSave = (): void => {
     if (isSaving) {
       return;
     }
-    if (!serviceItem) {
-      Alert.alert('Missing service item', 'Please select a service item.');
-      return;
-    }
-    if (!category) {
+    if (isCategoryRequired && !category) {
       Alert.alert('Missing category', 'Please select a category.');
-      return;
-    }
-    if (!product) {
-      Alert.alert('Missing product', 'Please select a product.');
       return;
     }
     if (!description.trim()) {
@@ -183,7 +181,7 @@ function JobChangeOrderItemForm(props: FormProps): React.JSX.Element {
     const cost = 0;
     const poCost = parseCurrencyInput(poCostText);
     if (poCost === null) {
-      Alert.alert('Invalid PO cost', `Please enter a PO cost ${INVALID_AMOUNT_MESSAGE}.`);
+      Alert.alert('Invalid amount', `Please enter an amount ${INVALID_AMOUNT_MESSAGE}.`);
       return;
     }
     // if (cost + markup > MAX_CURRENCY_AMOUNT) {
@@ -205,33 +203,25 @@ function JobChangeOrderItemForm(props: FormProps): React.JSX.Element {
 
   return (
     <>
+      {/* Service Item is hidden for now.
       <SelectInput
         label="Service Item"
-        required
         placeholder="Select service item"
         value={serviceItem}
         options={SERVICE_ITEM_OPTIONS}
         onSelect={handleSelectServiceItem}
         disabled={isSaving}
-      />
-      <SelectInput
-        label="Category"
-        required
-        placeholder={serviceItem ? 'Select category' : 'Select a service item first'}
-        value={category}
-        options={categories}
-        onSelect={setCategory}
-        disabled={isSaving || !serviceItem}
-      />
+      /> */}
+      <CategorySelect field={categoryField} isSaving={isSaving} />
+      {/* Product is hidden for now; every item is sent as DEFAULT_PRODUCT.
       <SelectInput
         label="Product"
-        required
         placeholder="Select product"
         value={product}
         options={PRODUCT_OPTIONS}
         onSelect={setProduct}
         disabled={isSaving}
-      />
+      /> */}
       <LoginInput
         label="Description"
         required
@@ -246,7 +236,7 @@ function JobChangeOrderItemForm(props: FormProps): React.JSX.Element {
       {/* <CurrencyInput label="Markup" placeholder="0.00" value={markupText} onChange={setMarkupText} editable={!isSaving} /> */}
       {/* <CurrencyInput label="Cost" required placeholder="0.00" value={costText} onChange={setCostText} editable={!isSaving} /> */}
       <CurrencyInput
-        label="PO Cost"
+        label="Amount"
         required
         placeholder="0.00"
         value={poCostText}
@@ -259,16 +249,23 @@ function JobChangeOrderItemForm(props: FormProps): React.JSX.Element {
 }
 
 /**
- * Description and Amount. The Job Purchase Order Item is hidden (none is
- * sent), and the one Amount is sent as both the item cost and the item price.
+ * Category, Description and Amount, like the Job Change Order form. The
+ * category comes from GET /accountcategories and is sent by its account
+ * category Id. The Job Purchase Order Item is hidden (none is sent), and the
+ * one Amount is sent as both the item cost and the item price.
  */
 function MyChangeOrderItemForm(props: FormProps): React.JSX.Element {
   const { poId, changeOrder, isSaving } = props;
+  const categoryField = useCategoryField(changeOrder.id);
   const [description, setDescription] = useState('');
   const [amountText, setAmountText] = useState('');
 
   const handleSave = (): void => {
     if (isSaving) {
+      return;
+    }
+    if (categoryField.isCategoryRequired && !categoryField.category) {
+      Alert.alert('Missing category', 'Please select a category.');
       return;
     }
     if (!description.trim()) {
@@ -283,6 +280,7 @@ function MyChangeOrderItemForm(props: FormProps): React.JSX.Element {
     submit(props, (accountId) =>
       addMyJobChangeOrderItem(accountId, poId, changeOrder, {
         purchaseOrderItemId: null,
+        accountCategoryId: categoryField.selected?.accountCategoryId ?? null,
         description,
         itemCost: amount,
         itemPrice: amount,
@@ -292,6 +290,7 @@ function MyChangeOrderItemForm(props: FormProps): React.JSX.Element {
 
   return (
     <>
+      <CategorySelect field={categoryField} isSaving={isSaving} />
       <LoginInput
         label="Description"
         required
@@ -313,6 +312,76 @@ function MyChangeOrderItemForm(props: FormProps): React.JSX.Element {
       />
       <FormButtons isSaving={isSaving} onCancel={props.onCancel} onSave={handleSave} />
     </>
+  );
+}
+
+interface CategoryField {
+  /** The chosen category's name; empty until one is picked. */
+  category: string;
+  setCategory: (category: string) => void;
+  /** The chosen category, with its service item and Ids. */
+  selected: AccountCategory | undefined;
+  options: string[];
+  /** Only when there's one to pick: the form can still be saved if none load. */
+  isCategoryRequired: boolean;
+  placeholder: string;
+}
+
+/** The Category field's state: the change order's categories (GET /accountcategories) and the one picked. */
+function useCategoryField(changeOrderId: string): CategoryField {
+  const [category, setCategory] = useState('');
+  const [accountCategories, setAccountCategories] = useState<AccountCategory[]>([]);
+  const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'error'>('loading');
+
+  useEffect(() => {
+    let isCurrent = true;
+    fetchAccountCategories(changeOrderId)
+      .then((loaded) => {
+        if (isCurrent) {
+          setAccountCategories(loaded);
+          setLoadState('loaded');
+        }
+      })
+      .catch(() => {
+        if (isCurrent) {
+          setLoadState('error');
+        }
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [changeOrderId]);
+
+  const options = accountCategories.map((option) => option.category);
+  const isCategoryRequired = options.length > 0;
+  return {
+    category,
+    setCategory,
+    selected: accountCategories.find((option) => option.category === category),
+    options,
+    isCategoryRequired,
+    placeholder:
+      loadState === 'loading'
+        ? 'Loading categories…'
+        : loadState === 'error'
+          ? 'Unable to load categories'
+          : isCategoryRequired
+            ? 'Select category'
+            : 'No categories available',
+  };
+}
+
+function CategorySelect({ field, isSaving }: { field: CategoryField; isSaving: boolean }): React.JSX.Element {
+  return (
+    <SelectInput
+      label="Category"
+      required={field.isCategoryRequired}
+      placeholder={field.placeholder}
+      value={field.category}
+      options={field.options}
+      onSelect={field.setCategory}
+      disabled={isSaving || !field.isCategoryRequired}
+    />
   );
 }
 

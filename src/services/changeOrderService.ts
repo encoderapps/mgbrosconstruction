@@ -1,4 +1,5 @@
 import {
+  SALESFORCE_ACCOUNT_CATEGORIES_URL,
   SALESFORCE_CREATE_CHANGE_ORDER_URL,
   SALESFORCE_JOB_CHANGE_ORDER_LINE_ITEMS_URL,
   SALESFORCE_MY_JOB_CHANGE_ORDER_ITEMS_URL,
@@ -8,6 +9,7 @@ import {
 } from '../constants/config';
 import { EMPTY_VALUE } from '../constants/display';
 import {
+  AccountCategoriesApiResponse,
   AddChangeOrderItemApiResponse,
   AddJobChangeOrderLineItemApiPayload,
   AddMyJobChangeOrderItemApiPayload,
@@ -25,6 +27,7 @@ import {
   SubmitChangeOrderApprovalApiResponse,
 } from '../types';
 import {
+  AccountCategory,
   ChangeOrderDetail,
   ChangeOrderItem,
   ChangeOrderSignature,
@@ -166,6 +169,32 @@ async function fetchOpenChangeOrder(
   return changeOrder;
 }
 
+const ACCOUNT_CATEGORIES_ERROR_MESSAGE = 'Unable to load the categories.';
+
+/**
+ * The categories a change order's line item can use (GET
+ * /accountcategories?changeOrderId=…, for either kind of change order), each
+ * with its service item, without repeats. Throws an Error with a message fit to show.
+ */
+export async function fetchAccountCategories(changeOrderId: string): Promise<AccountCategory[]> {
+  const data = await salesforceGet<AccountCategoriesApiResponse>(SALESFORCE_ACCOUNT_CATEGORIES_URL, { changeOrderId });
+  if (!data.success) {
+    throw new Error(data.message || ACCOUNT_CATEGORIES_ERROR_MESSAGE);
+  }
+  const byName = new Map<string, AccountCategory>();
+  for (const record of data.categories ?? []) {
+    const category = record.categoryName?.trim();
+    if (category && !byName.has(category)) {
+      byName.set(category, {
+        category,
+        serviceItem: record.serviceName?.trim() ?? '',
+        accountCategoryId: record.accountCategoryId?.trim() || null,
+      });
+    }
+  }
+  return [...byName.values()];
+}
+
 const PURCHASE_ORDER_ITEMS_ERROR_MESSAGE = 'Unable to load the purchase order items.';
 
 /**
@@ -202,6 +231,7 @@ export async function addMyJobChangeOrderItem(
   const payload: AddMyJobChangeOrderItemApiPayload = {
     changeOrderId: summary.id,
     ...(item.purchaseOrderItemId && { purchaseOrderItemId: item.purchaseOrderItemId }),
+    ...(item.accountCategoryId && { accountCategoryId: item.accountCategoryId }),
     description: item.description.trim(),
     itemCost: item.itemCost,
     itemPrice: item.itemPrice,

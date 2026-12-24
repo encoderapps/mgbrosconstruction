@@ -41,7 +41,9 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'ChangeOrderDetails'>;
  * A change order's details: the change order at a glance, its items, the PO's
  * line items and the change order's notes, then what its status allows. Draft
  * or Pending Approval → its approval status; Ready For Signature → sign;
- * Signed → its signed PDF (which carries the signature). Every status comes from the backend.
+ * Signed → its signed PDF (which carries the signature). The PDF is only
+ * offered once it's signed.
+ * Every status comes from the backend.
  */
 export function ChangeOrderDetailsScreen({
   navigation,
@@ -244,32 +246,35 @@ export function ChangeOrderDetailsScreen({
               : undefined
           }
         />
-        {/* Its own white card, under the items: opens the change order as a PDF (the signed one once it's signed). */}
-        <AuthCard style={styles.documentCard}>
-          <Pressable
-            onPress={() => openChangeOrderPdf(screenData)}
-            disabled={isOpeningPdf}
-            style={({ pressed }) => [
-              styles.documentRow,
-              (pressed || isOpeningPdf) && styles.pressed,
-            ]}
-            accessibilityRole="link"
-            accessibilityState={{ busy: isOpeningPdf }}
-            accessibilityLabel={`Open ${
-              isSignedDocument(changeOrder) ? 'signed ' : ''
-            }change order ${changeOrder.name}`}
-          >
-            {isOpeningPdf ? (
-              <ActivityIndicator size="small" color={welcomeColors.link} />
-            ) : (
-              <DocumentIcon size={14} color={welcomeColors.link} />
-            )}
-            <Text style={styles.documentText} numberOfLines={1}>
-              View {isSignedDocument(changeOrder) ? 'Signed ' : ''}Change Order
-              - {changeOrder.name}
-            </Text>
-          </Pressable>
-        </AuthCard>
+        {/* Its own white card, under the items: opens the signed change order as a PDF.
+            Only once it's signed: before that (Draft, Pending Approval, Ready For Signature, …) there's no link. */}
+        {isSignedDocument(changeOrder) && (
+          <AuthCard style={styles.documentCard}>
+            <Pressable
+              onPress={() => openChangeOrderPdf(screenData)}
+              disabled={isOpeningPdf}
+              style={({ pressed }) => [
+                styles.documentRow,
+                (pressed || isOpeningPdf) && styles.pressed,
+              ]}
+              accessibilityRole="link"
+              accessibilityState={{ busy: isOpeningPdf }}
+              accessibilityLabel={`Open ${
+                isSignedDocument(changeOrder) ? 'signed ' : ''
+              }change order ${changeOrder.name}`}
+            >
+              {isOpeningPdf ? (
+                <ActivityIndicator size="small" color={welcomeColors.link} />
+              ) : (
+                <DocumentIcon size={14} color={welcomeColors.link} />
+              )}
+              <Text style={styles.documentText} numberOfLines={1}>
+                View {isSignedDocument(changeOrder) ? 'Signed ' : ''}Change
+                Order - {changeOrder.name}
+              </Text>
+            </Pressable>
+          </AuthCard>
+        )}
         {/* CO Details (the PO's line items and the change order's notes) is hidden for now, whatever the status. */}
         {/* <ChangeOrderDetailsCard purchaseOrderLineItems={purchaseOrderLineItems} notes={changeOrder.notes} /> */}
         {renderAction(changeOrder)}

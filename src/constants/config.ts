@@ -54,6 +54,7 @@ export const SALESFORCE_PURCHASE_ORDER_CHANGE_ORDERS_URL = `${SALESFORCE_INSTANC
 export const SALESFORCE_CREATE_CHANGE_ORDER_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/createjobchangeorder/`;
 export const SALESFORCE_JOB_CHANGE_ORDER_LINE_ITEMS_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/jobchangeorderlineitems/`;
 export const SALESFORCE_MY_JOB_CHANGE_ORDER_ITEMS_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/myjobchangeorderitems/`;
+export const SALESFORCE_ACCOUNT_CATEGORIES_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/accountcategories`;
 export const SALESFORCE_SUBCONTRACTOR_DOCUMENTS_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/subcontractordocuments`;
 export const SALESFORCE_SUBCONTRACTOR_DOCUMENT_UPLOAD_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/subcontractordocumentupload`;
 export const SALESFORCE_ACH_URL = `${SALESFORCE_INSTANCE_URL}/services/apexrest/ach/v1/`;

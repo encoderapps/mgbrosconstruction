@@ -70,8 +70,8 @@ export function PaymentSettingsScreen({ navigation }: Props): React.JSX.Element 
     }
   };
 
-  // Always the form the app generates: filled in from these details and signed with the
-  // registration (MSA) signature and full name. Salesforce's stored copy (ach.pdf) isn't signed.
+  // Always the form the app generates from these details: signed in the app (with the registration
+  // (MSA) signature, full name and date) on its own screen. Salesforce's stored copy (ach.pdf) isn't signed.
   const openAchForm = (ach: AchInfo): void => {
     navigation.navigate('AchFormPreview', { ach });
   };

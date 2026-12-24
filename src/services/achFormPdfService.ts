@@ -2,7 +2,6 @@ import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from 'pdf
 import { GENERAL_CONTRACTOR } from '../constants/purchaseOrderDocument';
 import { SubcontractorCompanyProfile } from '../types/company';
 import { AchInfo } from '../types/paymentSettings';
-import { toDateOnlyString } from '../utils/dateValidation';
 import { formatLongDate } from '../utils/formatDate';
 import { UserSignature } from '../types/signature';
 import { wrapText } from './purchaseOrderPdfService';
@@ -183,26 +182,34 @@ async function embedSignature(doc: PDFDocument, imageBase64: string | null | und
   }
 }
 
+/** Who signed the ACH form, and when. */
+export interface AchFormSigner {
+  /** The registration (MSA) signature: its full name and image. */
+  signature: Pick<UserSignature, 'name' | 'imageBase64'>;
+  /** The date it was signed, YYYY-MM-DD. */
+  date: string;
+}
+
 export interface AchFormContent {
   company: SubcontractorCompanyProfile;
   ach: AchInfo;
   /** The Tax ID (EIN) given at registration (the W9's), e.g. "12-3456789"; left blank when not known. */
   taxId?: string | null;
   /**
-   * The signature made when signing the MSA at registration: its full name
-   * and image (subcontractorFullName / signatureBase64Data). Left blank without one.
+   * Set once the form is signed. Until then the Authorized Signature, Printed
+   * Name and Date are left blank, for the subcontractor to read before signing.
    */
-  signature?: UserSignature | null;
+  signedBy?: AchFormSigner | null;
 }
 
 /**
  * MG Bros' Subcontractor ACH Form as a one-page PDF (base64), filled in:
- * the business name and Tax ID from registration, the bank details just
- * saved, and the authorization signed with the MSA signature, with the
- * full name from the MSA printed under it and
- * the date the form was generated.
+ * the business name and Tax ID from registration and the bank details just
+ * saved. Once signed, the authorization carries the MSA signature, the full
+ * name from the MSA as the printed name, and the date it was signed; before
+ * that those lines are blank.
  */
-export async function generateAchFormPdf({ company, ach, taxId, signature }: AchFormContent): Promise<string> {
+export async function generateAchFormPdf({ company, ach, taxId, signedBy }: AchFormContent): Promise<string> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Subcontractor ACH Form - ${company.name}`);
   doc.setAuthor(GENERAL_CONTRACTOR.name);
@@ -253,14 +260,10 @@ export async function generateAchFormPdf({ company, ach, taxId, signature }: Ach
   ]);
   writer.paragraph([{ text: 'I acknowledge that providing incorrect banking information may delay payment.' }]);
 
-  const signatureImage = await embedSignature(doc, signature?.imageBase64);
+  const signatureImage = signedBy ? await embedSignature(doc, signedBy.signature.imageBase64) : undefined;
   writer.signature('Authorized Signature', signatureImage);
-  writer.field('Printed Name', signature?.name?.trim() ?? '', 250);
-  writer.field(
-    'Date',
-    formatLongDate(toDateOnlyString(ach.generatedAt ? new Date(ach.generatedAt) : new Date())),
-    130,
-  );
+  writer.field('Printed Name', signedBy?.signature.name.trim() ?? '', 250);
+  writer.field('Date', signedBy ? formatLongDate(signedBy.date) : '', 130);
 
   return doc.saveAsBase64();
 }
